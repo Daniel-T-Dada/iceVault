@@ -11,8 +11,10 @@ interface AuthContextValue {
     session: AuthSession | null;
     isLoading: boolean;
     isAuthenticated: boolean;
+    isJustVerified: boolean;
     pendingEmail: string | null;
     setPendingEmail: (email: string | null) => void;
+    clearJustVerified: () => void;
     signUp: (payload: SignUpPayload) => Promise<{ user: User; devOtp?: string }>;
     verifyOtp: (code: string, emailOverride?: string) => Promise<AuthSession>;
     resendOtp: (emailOverride?: string) => Promise<{ devOtp?: string }>;
@@ -28,12 +30,13 @@ const authService: IAuthService = localAuthService;
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [session, setSession] = useState<AuthSession | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [isJustVerified, setIsJustVerified] = useState<boolean>(false);
     const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
     useEffect(() => {
         let isMounted = true;
 
-        const bootstrapAuth = async () => {
+        const initializeSession = async () => {
             try {
                 await initDatabase();
                 const existingSession = await authService.getCurrentSession();
@@ -50,16 +53,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
         };
 
-        bootstrapAuth();
+        initializeSession();
 
         return () => {
             isMounted = false;
         };
     }, []);
 
+    const clearJustVerified = useCallback(() => {
+        setIsJustVerified(false);
+    }, []);
+
     const signUp = useCallback(async (payload: SignUpPayload) => {
         const result = await authService.signUp(payload);
         setPendingEmail(result.user.email);
+        setIsJustVerified(false);
         return result;
     }, []);
 
@@ -72,6 +80,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
 
             const activeSession = await authService.verifyOtp(targetEmail, code);
+            setIsJustVerified(true);
             setSession(activeSession);
             setPendingEmail(null);
             return activeSession;
@@ -94,6 +103,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const signIn = useCallback(async (payload: SignInPayload) => {
         const activeSession = await authService.signIn(payload);
+        setIsJustVerified(false);
         setSession(activeSession);
         setPendingEmail(null);
         return activeSession;
@@ -101,6 +111,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const signOut = useCallback(async () => {
         await authService.signOut();
+        setIsJustVerified(false);
         setSession(null);
         setPendingEmail(null);
     }, []);
@@ -111,15 +122,28 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             session,
             isLoading,
             isAuthenticated: Boolean(session?.user),
+            isJustVerified,
             pendingEmail,
             setPendingEmail,
+            clearJustVerified,
             signUp,
             verifyOtp,
             resendOtp,
             signIn,
             signOut,
         }),
-        [session, isLoading, pendingEmail, signUp, verifyOtp, resendOtp, signIn, signOut],
+        [
+            session,
+            isLoading,
+            isJustVerified,
+            pendingEmail,
+            clearJustVerified,
+            signUp,
+            verifyOtp,
+            resendOtp,
+            signIn,
+            signOut,
+        ],
     );
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

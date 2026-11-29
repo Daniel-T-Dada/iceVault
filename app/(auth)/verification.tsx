@@ -2,7 +2,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React from "react";
+import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Button from "../../components/UI/Button";
@@ -13,9 +13,20 @@ const CHECK_ICON = require("../../assets/icons/check-verified.svg");
 
 const VerificationScreen = () => {
   const { fullName } = useLocalSearchParams<{ fullName?: string }>();
-  const { user } = useAuth();
+  const { user, clearJustVerified } = useAuth();
 
   const displayName = user?.fullName || fullName || "Musa Danjuma";
+
+  useEffect(() => {
+    return () => {
+      clearJustVerified();
+    };
+  }, [clearJustVerified]);
+
+  const handleGoToDashboard = () => {
+    clearJustVerified();
+    router.replace("/(root)/(tabs)/dashboard");
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -43,10 +54,7 @@ const VerificationScreen = () => {
               Your account has been verified.
             </Text>
 
-            <Button
-              title="Go to Dashboard"
-              onPress={() => router.replace("/(root)/(tabs)/dashboard")}
-            />
+            <Button title="Go to Dashboard" onPress={handleGoToDashboard} />
           </View>
         </View>
       </View>

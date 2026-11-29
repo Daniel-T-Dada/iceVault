@@ -1,10 +1,13 @@
 import { useAuth } from "@/contexts/AuthContext";
-import { Redirect, Stack } from "expo-router";
+import { Redirect, Stack, useSegments } from "expo-router";
 
 const AuthLayout = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isJustVerified } = useAuth();
+  const segments = useSegments()
 
-  if(!isLoading && isAuthenticated) {
+  const isVerificationRoute = segments[1] === 'verification';
+
+  if (!isLoading && isAuthenticated && !isJustVerified && !isVerificationRoute) {
     return <Redirect href="/(root)/(tabs)/dashboard" />;
   }
 
