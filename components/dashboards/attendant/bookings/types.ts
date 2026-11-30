@@ -13,9 +13,18 @@ export interface BookingRecord {
     farmerName: string;
     phoneNumber: string;
     produce: string;
+    produceCategory: string;
     crates: number;
-    expectedDate: string; 
+    createdDate: string;
+    expectedDate: string;
     expectedTime: string;
+    storageDates: string;
+    durationLabel: string;
+    dailyRate: string;
+    facilityName: string;
+    facilityLocation: string;
+    chillerSlot: string;
+    notes?: string;
     status: BookingStatus;
 }
 
