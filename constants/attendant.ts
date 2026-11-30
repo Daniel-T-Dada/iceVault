@@ -10,6 +10,9 @@ import type { DailyBookingStat } from "@/components/dashboards/attendant/home/Bo
 import type { FloorActivityEvent } from "@/components/dashboards/attendant/home/FloorActivityCard";
 import type { RecentBookingEvent } from "@/components/dashboards/attendant/home/RecentBookingActivityCard";
 import type { StatCardItem } from "@/components/dashboards/attendant/home/StatCard";
+import type { ConditionOption } from "@/components/dashboards/attendant/check-in/types";
+
+export const MAX_CONDITION_PHOTOS = 4;
 
 export const ATTENDANT_HUB_NAME = "Kano Fresh Hub";
 
@@ -118,9 +121,19 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Amina Yusuf",
         phoneNumber: "0803 214 8871",
         produce: "Tomatoes",
+        produceCategory: "Fresh produce",
         crates: 48,
+        createdDate: "20 Nov 2026",
         expectedDate: "22 Nov",
         expectedTime: "09:30",
+        storageDates: "22 Nov – 29 Nov 2026",
+        durationLabel: "7 days reserved",
+        dailyRate: "₦1,800",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller A · Row 04",
+        notes:
+            "Customer will arrive with two assistants. Keep crates in the low-humidity tomato zone.",
         status: "pending_checkin",
     },
     {
@@ -129,9 +142,18 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Chinedu Okafor",
         phoneNumber: "0805 662 1044",
         produce: "Peppers",
+        produceCategory: "Fresh produce",
         crates: 24,
+        createdDate: "19 Nov 2026",
         expectedDate: "22 Nov",
         expectedTime: "08:15",
+        storageDates: "22 Nov – 27 Nov 2026",
+        durationLabel: "5 days reserved",
+        dailyRate: "₦1,800",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller B · Row 02",
+        notes: "Store away from ethylene-producing produce.",
         status: "in_storage",
     },
     {
@@ -140,9 +162,18 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Fatima Bello",
         phoneNumber: "0810 449 2390",
         produce: "Carrots",
+        produceCategory: "Root vegetables",
         crates: 36,
+        createdDate: "18 Nov 2026",
         expectedDate: "21 Nov",
         expectedTime: "16:45",
+        storageDates: "21 Nov – 28 Nov 2026",
+        durationLabel: "7 days reserved",
+        dailyRate: "₦1,600",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller A · Row 01",
+        notes: "Pre-washed crates; inspect moisture barrier on arrival.",
         status: "in_storage",
     },
     {
@@ -151,9 +182,18 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Emmanuel Adeyemi",
         phoneNumber: "0706 281 7762",
         produce: "Greens",
+        produceCategory: "Leafy greens",
         crates: 18,
+        createdDate: "18 Nov 2026",
         expectedDate: "21 Nov",
         expectedTime: "12:20",
+        storageDates: "21 Nov – 24 Nov 2026",
+        durationLabel: "3 days reserved",
+        dailyRate: "₦2,000",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller C · Row 03",
+        notes: "Scheduled for midday pickup by distributor van.",
         status: "pending_checkout",
     },
     {
@@ -162,9 +202,17 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Hauwa Abdullahi",
         phoneNumber: "0802 990 4421",
         produce: "Mangoes",
+        produceCategory: "Fresh fruit",
         crates: 60,
+        createdDate: "17 Nov 2026",
         expectedDate: "20 Nov",
         expectedTime: "14:00",
+        storageDates: "20 Nov – 27 Nov 2026",
+        durationLabel: "7 days reserved",
+        dailyRate: "₦1,700",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller B · Row 05",
         status: "in_storage",
     },
     {
@@ -173,9 +221,17 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         farmerName: "Babatunde Akinyemi",
         phoneNumber: "0814 321 5608",
         produce: "Cucumbers",
+        produceCategory: "Fresh produce",
         crates: 30,
+        createdDate: "16 Nov 2026",
         expectedDate: "20 Nov",
         expectedTime: "10:30",
+        storageDates: "20 Nov – 23 Nov 2026",
+        durationLabel: "3 days reserved",
+        dailyRate: "₦1,800",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller A · Row 06",
         status: "checked_out",
     },
 ];
@@ -193,4 +249,39 @@ export const BOOKING_STATUS_OPTIONS: FilterOption[] = [
     { label: "In storage", value: "in_storage" },
     { label: "Pending checkout", value: "pending_checkout" },
     { label: "Checked Out", value: "checked_out" },
+];
+
+export const PRODUCE_TYPE_OPTIONS: FilterOption[] = [
+    { label: "Tomatoes", value: "Tomatoes" },
+    { label: "Peppers", value: "Peppers" },
+    { label: "Carrots", value: "Carrots" },
+    { label: "Greens", value: "Greens" },
+    { label: "Mangoes", value: "Mangoes" },
+    { label: "Cucumbers", value: "Cucumbers" },
+    { label: "Onions", value: "Onions" },
+];
+
+export const STORAGE_UNIT_OPTIONS: FilterOption[] = [
+    { label: "Crates", value: "Crates" },
+    { label: "Bags", value: "Bags" },
+    { label: "Baskets", value: "Baskets" },
+    { label: "Boxes", value: "Boxes" },
+];
+
+export const PRODUCE_CONDITION_OPTIONS: ConditionOption[] = [
+    {
+        value: "good",
+        label: "Good",
+        description: "Fresh and ready for storage",
+    },
+    {
+        value: "fair",
+        label: "Fair",
+        description: "Minor issues to note",
+    },
+    {
+        value: "poor",
+        label: "Poor",
+        description: "Needs attention before storage",
+    },
 ];

@@ -4,7 +4,7 @@
 
 import { Colors } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useRef } from "react";
+import { Href, router } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 interface BookingsFilterHeaderProps {
@@ -32,12 +32,8 @@ const BookingsFilterHeader = ({
     totalCount,
     lastUpdated,
 }: BookingsFilterHeaderProps) => {
-    const searchInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(
-        null,
-    );
-
     const handleFindBookingPress = () => {
-        searchInputRef.current?.focus();
+        router.push("/(root)/booking-lookup" as Href);
     };
 
     return (
@@ -64,7 +60,6 @@ const BookingsFilterHeader = ({
             <View style={styles.searchBar}>
                 <Ionicons name="search-outline" size={18} color={Colors.gray} />
                 <TextInput
-                    ref={searchInputRef}
                     value={searchQuery}
                     onChangeText={onChangeSearch}
                     placeholder="Search name, code or produce"

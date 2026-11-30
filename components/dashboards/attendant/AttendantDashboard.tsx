@@ -1,7 +1,7 @@
 import { ATTENDANT_HUB_NAME, ATTENDANT_STATS, ATTENDANT_STORAGE_CAPACITY, FLOOR_ACTIVITY_EVENTS, RECENT_BOOKING_EVENTS, WEEKLY_BOOKING_ACTIVITY} from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
-import { router } from "expo-router";
+import { Href, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,6 +16,10 @@ import StorageCard from "./home/StorageCard";
 const AttendantDashboard = () => {
     const { user } = useAuth();
     const firstName = user?.fullName?.trim().split(/\s+/)[0] || "Kabiru";
+
+    const handleFindBookingPress = () => {
+            router.push("/(root)/booking-lookup" as Href);
+        };
 
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
@@ -33,7 +37,7 @@ const AttendantDashboard = () => {
                 <GreetingSection
                     firstName={firstName}
                     hubName={ATTENDANT_HUB_NAME}
-                    onFindBookingPress={() => router.push("/(root)/(tabs)/bookings")}
+                    onFindBookingPress={handleFindBookingPress}
                 />
 
                 <StatsGrid stats={ATTENDANT_STATS} />

@@ -53,9 +53,11 @@ const AttendantBookings = () => {
         "All statuses";
 
     const handleSelectBooking = (booking: BookingRecord) => {
-        console.log("Selected booking:", booking.bookingCode);
+        router.push({
+            pathname: "/(root)/bookings/[id]",
+            params: { id: booking.id },
+        });
     };
-
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
             <StatusBar style="dark" />
