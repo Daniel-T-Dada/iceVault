@@ -70,7 +70,7 @@ const FarmerDashboard = () => {
                     <View style={styles.heroCtaWrap}>
                         <Button
                             title="Find a Cold Room"
-                            onPress={() => router.push("/(root)/(tabs)/storage")}
+                            onPress={() => router.push("/(root)/(tabs)/bookings")}
                             style={styles.heroButton}
                             textStyle={styles.heroButtonText}
                         />

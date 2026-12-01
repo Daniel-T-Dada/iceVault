@@ -1,11 +1,13 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -25,7 +27,7 @@ const OtpScreen = () => {
     fullName?: string;
     devOtp?: string;
   }>();
-  const { verifyOtp, resendOtp, pendingEmail, user } = useAuth();
+  const { verifyOtp, resendOtp, pendingEmail } = useAuth();
 
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
@@ -34,9 +36,7 @@ const OtpScreen = () => {
   const [isResending, setIsResending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const inputRefs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>(
-    [],
-  );
+  const inputRefs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
 
   const targetEmail = email ?? pendingEmail ?? "";
   const isCodeComplete = digits.every((digit) => digit.length === 1);
@@ -63,15 +63,25 @@ const OtpScreen = () => {
           nextDigits[index + offset] = char;
         });
       setDigits(nextDigits);
-      const nextFocus = Math.min(index + cleaned.length, OTP_LENGTH - 1);
-      inputRefs.current[nextFocus]?.focus();
+
+      if (nextDigits.every((digit) => digit.length === 1)) {
+        Keyboard.dismiss();
+      } else {
+        const nextFocus = Math.min(index + cleaned.length, OTP_LENGTH - 1);
+        inputRefs.current[nextFocus]?.focus();
+      }
       return;
     }
 
     nextDigits[index] = cleaned;
     setDigits(nextDigits);
-    if (cleaned && index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
+
+    if (cleaned) {
+      if (nextDigits.every((digit) => digit.length === 1)) {
+        Keyboard.dismiss();
+      } else if (index < OTP_LENGTH - 1) {
+        inputRefs.current[index + 1]?.focus();
+      }
     }
   };
 
@@ -82,6 +92,7 @@ const OtpScreen = () => {
   };
 
   const handleVerify = async () => {
+    Keyboard.dismiss();
     setErrorMessage(null);
     const code = digits.join("");
 
@@ -156,64 +167,74 @@ const OtpScreen = () => {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.flex}
       >
-        <IceVaultLogo variant="compact" />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Pressable style={styles.container} onPress={Keyboard.dismiss}>
+            <IceVaultLogo variant="compact" />
 
-        <View style={styles.contentBlock}>
-          <View style={styles.codeSection}>
-            <Text style={styles.prompt}>Enter the 6-digit code</Text>
-            {targetEmail ? (
-              <Text style={styles.emailSubtitle}>Sent to {targetEmail}</Text>
-            ) : null}
-
-            <View style={styles.otpRow}>
-              <View style={styles.otpGroup}>{[0, 1, 2].map(renderBox)}</View>
-              <Text style={styles.dash}>-</Text>
-              <View style={styles.otpGroup}>{[3, 4, 5].map(renderBox)}</View>
-            </View>
-
-            {devOtp ? (
-              <View style={styles.devOtpBadge}>
-                <Text style={styles.devOtpText}>Dev OTP: {devOtp}</Text>
-              </View>
-            ) : null}
-
-            {errorMessage ? (
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.bottomSection}>
-            <Pressable
-              disabled={secondsLeft > 0 || isResending}
-              onPress={handleResend}
-              style={styles.resendWrap}
-            >
-              <Text style={styles.resendText}>
-                {secondsLeft > 0 ? (
-                  <>
-                    Resend code in{" "}
-                    <Text style={styles.timerHighlight}>
-                      {formatTimer(secondsLeft)}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={styles.timerHighlight}>
-                    {isResending ? "Sending..." : "Resend code"}
+            <View style={styles.contentBlock}>
+              <View style={styles.codeSection}>
+                <Text style={styles.prompt}>Enter the 6-digit code</Text>
+                {targetEmail ? (
+                  <Text style={styles.emailSubtitle}>
+                    Sent to {targetEmail}
                   </Text>
-                )}
-              </Text>
-            </Pressable>
+                ) : null}
 
-            <Button
-              title={isSubmitting ? "Verifying..." : "Verify"}
-              disabled={!isCodeComplete || isSubmitting}
-              onPress={handleVerify}
-            />
-          </View>
-        </View>
+                <View style={styles.otpRow}>
+                  <View style={styles.otpGroup}>{[0, 1, 2].map(renderBox)}</View>
+                  <Text style={styles.dash}>-</Text>
+                  <View style={styles.otpGroup}>{[3, 4, 5].map(renderBox)}</View>
+                </View>
+
+                {devOtp ? (
+                  <View style={styles.devOtpBadge}>
+                    <Text style={styles.devOtpText}>Dev OTP: {devOtp}</Text>
+                  </View>
+                ) : null}
+
+                {errorMessage ? (
+                  <Text style={styles.errorText}>{errorMessage}</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.bottomSection}>
+                <Pressable
+                  disabled={secondsLeft > 0 || isResending}
+                  onPress={handleResend}
+                  style={styles.resendWrap}
+                >
+                  <Text style={styles.resendText}>
+                    {secondsLeft > 0 ? (
+                      <>
+                        Resend code in{" "}
+                        <Text style={styles.timerHighlight}>
+                          {formatTimer(secondsLeft)}
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={styles.timerHighlight}>
+                        {isResending ? "Sending..." : "Resend code"}
+                      </Text>
+                    )}
+                  </Text>
+                </Pressable>
+
+                <Button
+                  title={isSubmitting ? "Verifying..." : "Verify"}
+                  disabled={!isCodeComplete || isSubmitting}
+                  onPress={handleVerify}
+                />
+              </View>
+            </View>
+          </Pressable>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -226,11 +247,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.mintBg,
   },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     alignItems: "center",
     paddingHorizontal: 26,
     paddingTop: 44,
+    paddingBottom: 24,
   },
   contentBlock: {
     width: "100%",
