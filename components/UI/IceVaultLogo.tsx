@@ -1,5 +1,4 @@
 import { Image } from "expo-image";
-import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Colors } from "../../constants/theme";
 
@@ -7,7 +6,7 @@ const SNOWFLAKE_ICON = require("../../assets/icons/snowflake.svg");
 const LEAVES_ICON = require("../../assets/icons/protective-leaves.svg");
 
 interface IceVaultLogoProps {
-  variant?: "hero" | "compact";
+  variant?: "hero" | "compact" | "header";
   showTagline?: boolean;
 }
 
@@ -16,11 +15,14 @@ const IceVaultLogo = ({
   showTagline = false,
 }: IceVaultLogoProps) => {
   const isHero = variant === "hero";
-  const symbolSize = isHero ? 166 : 124.5;
+  const isHeader = variant === "header";
+  const symbolSize = isHero ? 166 : isHeader ? 30 : 124.5;
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.symbolFrame, { width: symbolSize, height: symbolSize }]}>
+    <View style={[styles.container, isHeader && styles.headerContainer]}>
+      <View
+        style={[styles.symbolFrame, { width: symbolSize, height: symbolSize }]}
+      >
         <Image
           source={SNOWFLAKE_ICON}
           contentFit="contain"
@@ -49,13 +51,22 @@ const IceVaultLogo = ({
         />
       </View>
 
-      <Text style={isHero ? styles.heroWordmark : styles.compactWordmark}>
-        <Text style={{ color: isHero ? Colors.onPrimary : "#000000" }}>ICE</Text>
-        {" "}
+      <Text
+        style={
+          isHero
+            ? styles.heroWordmark
+            : isHeader
+              ? styles.headerWordmark
+              : styles.compactWordmark
+        }
+      >
+        <Text style={{ color: isHero ? Colors.onPrimary : "#000000" }}>
+          ICE
+        </Text>{" "}
         <Text style={{ color: Colors.brandGreen }}>VAULT</Text>
       </Text>
 
-      {showTagline ? (
+      {showTagline && !isHeader ? (
         <Text style={styles.tagline}>Store fresh. Grow More</Text>
       ) : null}
     </View>
@@ -67,6 +78,11 @@ export default IceVaultLogo;
 const styles = StyleSheet.create({
   container: {
     alignItems: "center",
+  },
+  headerContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   symbolFrame: {
     position: "relative",
@@ -91,6 +107,12 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     fontWeight: "600",
     textAlign: "center",
+  },
+  headerWordmark: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   tagline: {
     fontSize: 22,
