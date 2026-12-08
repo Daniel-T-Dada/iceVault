@@ -45,7 +45,10 @@ const ProduceCheckInConfirmedScreen = () => {
     };
 
     const handleViewStorageRecord = () => {
-        router.replace("/(root)/(tabs)/storage");
+        router.replace({
+            pathname: "/(root)/bookings/[id]",
+            params: { id: booking.id, status: "in_storage" },
+        });
     };
 
     return (

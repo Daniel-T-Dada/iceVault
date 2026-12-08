@@ -19,22 +19,35 @@ import BookingDetailsHeader from "./details/BookingDetailsHeader";
 import BookingNotesCard from "./details/BookingNotesCard";
 import BookingSummaryCard from "./details/BookingSummaryCard";
 import ContactCustomerCard from "./details/ContactCustomerCard";
+import PendingBookingInfoCard from "./details/PendingBookingInfoCard";
+import PendingCheckoutHeaderCard from "./details/PendingCheckoutHeaderCard";
+import PendingContactCustomerCard from "./details/PendingContactCustomerCard";
+import type { BookingStatus } from "./types";
 
 interface AttendantBookingDetailsProps {
     bookingId?: string;
+    statusOverride?: BookingStatus;
 }
 
 const AttendantBookingDetails = ({
     bookingId,
+    statusOverride,
 }: AttendantBookingDetailsProps) => {
     const { user } = useAuth();
 
     const booking = useMemo(() => {
-        return (
+        const found =
             ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [bookingId]);
+            ATTENDANT_BOOKINGS[0];
+
+        return statusOverride ? { ...found, status: statusOverride } : found;
+    }, [bookingId, statusOverride]);
+
+    const isPendingCheckout = booking.status === "pending_checkout";
+    const isCheckedOutOrCompleted =
+        booking.status === "checked_out" || booking.status === "completed";
+    const usesGridDetailsLayout = isPendingCheckout || isCheckedOutOrCompleted;
+    const isInStorage = booking.status === "in_storage";
 
     const handleBack = () => {
         if (router.canGoBack()) {
@@ -51,6 +64,28 @@ const AttendantBookingDetails = ({
         } as unknown as Href);
     };
 
+    const handleProceedToCheckout = () => {
+        router.push({
+            pathname: "/(root)/check-out",
+            params: { bookingId: booking.id },
+        } as unknown as Href);
+    };
+
+    const handleViewReceipt = () => {
+        router.push({
+            pathname: "/(root)/check-out/confirmed",
+            params: { bookingId: booking.id },
+        } as unknown as Href);
+    };
+
+    const handleRequestEarlyCheckout = () => {
+        console.log("Request early check out for:", booking.bookingCode);
+    };
+
+    const handleManageStorageExtension = () => {
+        console.log("Manage storage extension for:", booking.bookingCode);
+    };
+
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
             <StatusBar style="dark" />
@@ -60,33 +95,73 @@ const AttendantBookingDetails = ({
                 onPressProfile={() => router.push("/(root)/(tabs)/more")}
             />
 
-            <ScrollView
-                contentContainerStyle={styles.scrollContent}
-                showsVerticalScrollIndicator={false}
-            >
-                <BookingDetailsHeader
-                    bookingCode={booking.bookingCode}
-                    status={booking.status}
-                    createdDate={booking.createdDate}
-                    expectedDate={booking.expectedDate}
-                    expectedTime={booking.expectedTime}
-                    onPressBack={handleBack}
-                />
+            {usesGridDetailsLayout ? (
+                <ScrollView
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <PendingCheckoutHeaderCard
+                        bookingCode={booking.bookingCode}
+                        status={booking.status}
+                        createdDate={booking.createdDate}
+                        expectedDate={booking.expectedDate}
+                        expectedTime={booking.expectedTime}
+                        onPressBack={handleBack}
+                        onProceedToCheckout={handleProceedToCheckout}
+                        onViewReceipt={handleViewReceipt}
+                    />
 
-                <BookingSummaryCard booking={booking} />
+                    <PendingBookingInfoCard booking={booking} />
 
-                <AssignedFacilityCard
-                    facilityName={booking.facilityName}
-                    facilityLocation={booking.facilityLocation}
-                    chillerSlot={booking.chillerSlot}
-                />
+                    <AssignedFacilityCard
+                        facilityName={booking.facilityName}
+                        facilityLocation={booking.facilityLocation}
+                        chillerSlot={booking.chillerSlot}
+                    />
 
-                <BookingNotesCard notes={booking.notes} />
+                    <PendingContactCustomerCard
+                        phoneNumber={booking.phoneNumber}
+                        showStorageActions={isPendingCheckout}
+                        onPressEarlyCheckout={handleRequestEarlyCheckout}
+                        onPressManageExtension={handleManageStorageExtension}
+                    />
+                </ScrollView>
+            ) : (
+                <>
+                    <ScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <BookingDetailsHeader
+                            bookingCode={booking.bookingCode}
+                            status={booking.status}
+                            createdDate={booking.createdDate}
+                            expectedDate={booking.expectedDate}
+                            expectedTime={booking.expectedTime}
+                            onPressBack={handleBack}
+                        />
 
-                <ContactCustomerCard phoneNumber={booking.phoneNumber} />
-            </ScrollView>
+                        <BookingSummaryCard booking={booking} />
 
-            <BookingDetailsFooter onProceedToCheckIn={handleProceedToCheckIn} />
+                        <AssignedFacilityCard
+                            facilityName={booking.facilityName}
+                            facilityLocation={booking.facilityLocation}
+                            chillerSlot={booking.chillerSlot}
+                        />
+
+                        <BookingNotesCard notes={booking.notes} />
+
+                        <ContactCustomerCard
+                            phoneNumber={booking.phoneNumber}
+                            isInStorage={isInStorage}
+                            onPressEarlyCheckout={handleRequestEarlyCheckout}
+                            onPressManageExtension={handleManageStorageExtension}
+                        />
+                    </ScrollView>
+
+                    <BookingDetailsFooter onProceedToCheckIn={handleProceedToCheckIn} />
+                </>
+            )}
         </SafeAreaView>
     );
 };
