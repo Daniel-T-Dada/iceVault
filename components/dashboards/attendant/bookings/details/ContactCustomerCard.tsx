@@ -1,27 +1,26 @@
 
 
 
-
 import { Colors } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 interface ContactCustomerCardProps {
     phoneNumber: string;
+    isInStorage?: boolean;
+    onPressEarlyCheckout?: () => void;
+    onPressManageExtension?: () => void;
 }
 
-const ContactCustomerCard = ({ phoneNumber }: ContactCustomerCardProps) => {
-    const handleCallPress = async () => {
+const ContactCustomerCard = ({
+    phoneNumber,
+    isInStorage = false,
+    onPressEarlyCheckout,
+    onPressManageExtension,
+}: ContactCustomerCardProps) => {
+    const handleCallCustomer = () => {
         const sanitized = phoneNumber.replace(/\s+/g, "");
-        const url = `tel:${sanitized}`;
-        try {
-            const supported = await Linking.canOpenURL(url);
-            if (supported) {
-                await Linking.openURL(url);
-            }
-        } catch (error) {
-            console.warn("Unable to open phone dialer:", error);
-        }
+        Linking.openURL(`tel:${sanitized}`);
     };
 
     return (
@@ -35,16 +34,49 @@ const ContactCustomerCard = ({ phoneNumber }: ContactCustomerCardProps) => {
 
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Call ${phoneNumber}`}
-                onPress={handleCallPress}
+                onPress={handleCallCustomer}
                 style={({ pressed }) => [
                     styles.callButton,
                     pressed && styles.pressed,
                 ]}
             >
                 <Ionicons name="call-outline" size={18} color={Colors.primary} />
-                <Text style={styles.callButtonText}>Call {phoneNumber}</Text>
+                <Text style={styles.callButtonText}>Call  {phoneNumber}</Text>
             </Pressable>
+
+            {isInStorage ? (
+                <>
+                    <View style={styles.divider} />
+
+                    <View style={styles.storageActionsRow}>
+                        <Pressable
+                            accessibilityRole="button"
+                            hitSlop={6}
+                            onPress={onPressEarlyCheckout}
+                            style={({ pressed }) => [
+                                styles.actionLink,
+                                pressed && styles.pressed,
+                            ]}
+                        >
+                            <Text style={styles.actionLinkText}>Request early check out</Text>
+                        </Pressable>
+
+                        <Pressable
+                            accessibilityRole="button"
+                            hitSlop={6}
+                            onPress={onPressManageExtension}
+                            style={({ pressed }) => [
+                                styles.actionLink,
+                                pressed && styles.pressed,
+                            ]}
+                        >
+                            <Text style={[styles.actionLinkText, styles.actionLinkRight]}>
+                                Manage storage extension
+                            </Text>
+                        </Pressable>
+                    </View>
+                </>
+            ) : null}
         </View>
     );
 };
@@ -58,10 +90,10 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: Colors.borderLight,
         padding: 18,
-        gap: 16,
+        gap: 14,
     },
     headerBlock: {
-        gap: 6,
+        gap: 4,
     },
     title: {
         fontSize: 16,
@@ -79,7 +111,7 @@ const styles = StyleSheet.create({
         height: 46,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: Colors.outlineVariant,
+        borderColor: Colors.borderLight,
         backgroundColor: Colors.surface,
         flexDirection: "row",
         alignItems: "center",
@@ -91,7 +123,31 @@ const styles = StyleSheet.create({
         fontWeight: "600",
         color: Colors.primary,
     },
+    divider: {
+        height: 1,
+        backgroundColor: Colors.surfaceLow,
+        marginTop: 2,
+    },
+    storageActionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+    actionLink: {
+        flexShrink: 1,
+        paddingVertical: 2,
+    },
+    actionLinkText: {
+        fontSize: 12,
+        lineHeight: 16,
+        fontWeight: "600",
+        color: Colors.primary,
+    },
+    actionLinkRight: {
+        textAlign: "right",
+    },
     pressed: {
-        opacity: 0.8,
+        opacity: 0.75,
     },
 });

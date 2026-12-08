@@ -9,6 +9,12 @@ import type {
     PaymentMethodOption,
 } from "@/components/dashboards/farmer/bookings/types";
 
+import type {
+    CheckoutReminderData,
+    FarmerStorageRecord,
+    StorageOverviewStat,
+} from "@/components/dashboards/farmer/storage/types";
+
 const FRESHKEEP_IMG = require("@/assets/images/dashboard/freshkeep.png");
 const HERO_TOMATOES_IMG = require("@/assets/images/dashboard/agro-fresh.png");
 const HERO_PEPPER_IMG = require("@/assets/images/dashboard/farmgate.png");
@@ -144,4 +150,121 @@ export const ICE_VAULT_BANK_DETAILS = {
     accountNumber: "0123456789",
     bankName: "Providus Bank",
     referenceNote: "Use your phone number as reference",
+};
+
+export const FARMER_STORAGE_OVERVIEW_STATS: StorageOverviewStat[] = [
+    {
+        id: "stat-crates",
+        icon: "cube-outline",
+        label: "Produce in storage",
+        value: "174 crates",
+        caption: "Across nearby facilities",
+    },
+    {
+        id: "stat-bookings",
+        icon: "snow-outline",
+        label: "Active bookings",
+        value: "9",
+        caption: "All temperatures stable",
+    },
+    {
+        id: "stat-value",
+        icon: "receipt-outline",
+        label: "Total storage value",
+        value: "₦256,960",
+        caption: "Current booking fees",
+    },
+    {
+        id: "stat-checkout",
+        icon: "calendar-outline",
+        label: "Next checkout",
+        value: "25 May",
+        caption: "2 days remaining",
+    },
+];
+
+export const INITIAL_FARMER_STORAGE_RECORDS: FarmerStorageRecord[] = [
+    {
+        id: "sr-1",
+        bookingCode: "CR-1105-M12",
+        coldRoomId: "cr-1",
+        produceType: "Tomatoes",
+        crates: 20,
+        facilityName: "FreshKeep Mile 12",
+        status: "confirmed",
+        category: "active",
+        storagePeriod: "20 May 2025 - 25 May 2025",
+        totalFee: 32000,
+        checkInDateLabel: "20 May 2025",
+        checkOutDateLabel: "25 May 2025",
+        availableExtensionDays: 5,
+    },
+    {
+        id: "sr-2",
+        bookingCode: "CR-2912-M12",
+        coldRoomId: "cr-1",
+        produceType: "Pepper",
+        crates: 18,
+        facilityName: "FreshKeep Mile 12",
+        status: "checked-in",
+        category: "active",
+        storagePeriod: "20 May 2025 - 24 May 2025",
+        totalFee: 23040,
+        checkInDateLabel: "20 May 2025",
+        checkOutDateLabel: "24 May 2025",
+        availableExtensionDays: 5,
+        daysUsed: 3,
+        totalDays: 4,
+        temperatureRange: "4–10°C",
+        conditionLabel: "Condition good",
+    },
+    {
+        id: "sr-3",
+        bookingCode: "CR-2908-M12",
+        coldRoomId: "cr-1",
+        produceType: "Leafy greens",
+        crates: 12,
+        facilityName: "FreshKeep Mile 12",
+        status: "confirmed",
+        category: "active",
+        storagePeriod: "20 May 2025 - 23 May 2025",
+        totalFee: 11520,
+        checkInDateLabel: "20 May 2025",
+    },
+    {
+        id: "sr-4",
+        bookingCode: "CR-3014-KTU",
+        coldRoomId: "cr-2",
+        produceType: "Onions",
+        crates: 30,
+        facilityName: "Agro-Fresh Thermal Hub",
+        status: "confirmed",
+        category: "upcoming",
+        storagePeriod: "28 May 2025 - 03 Jun 2025",
+        totalFee: 50400,
+        checkInDateLabel: "28 May 2025",
+    },
+    {
+        id: "sr-5",
+        bookingCode: "CR-1042-M12",
+        coldRoomId: "cr-1",
+        produceType: "Tomatoes",
+        crates: 25,
+        facilityName: "FreshKeep Mile 12",
+        status: "completed",
+        category: "completed",
+        storagePeriod: "08 May 2025 - 13 May 2025",
+        totalFee: 40000,
+        completedDateLabel: "Checked out on 13 May 2025",
+    },
+];
+
+export const FARMER_CHECKOUT_REMINDER: CheckoutReminderData = {
+    recordId: "sr-1",
+    dayNumber: "25",
+    monthLabel: "MAY",
+    weekdayLabel: "FRIDAY",
+    message:
+        "Your tomatoes at FreshKeep Mile 12 are scheduled for checkout in 2 days.",
+    lastCheckedLabel: "Last checked today at 8:42 AM",
 };

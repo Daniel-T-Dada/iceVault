@@ -12,6 +12,7 @@ import type {
 import {
     DEFAULT_FARMER_FILTERS,
     FARMER_COLD_ROOMS,
+    INITIAL_FARMER_STORAGE_RECORDS
 } from "@/constants/farmer";
 import {
     createContext,
@@ -22,12 +23,76 @@ import {
     type ReactNode,
 } from "react";
 
+import type { FarmerStorageRecord } from "@/components/dashboards/farmer/storage/types";
+
 const toIsoDisplayDate = (mmDdYyyy: string): string => {
     const parts = mmDdYyyy.trim().split("/");
     if (parts.length !== 3) return mmDdYyyy.trim();
     const [month, day, year] = parts;
     if (year.length !== 4) return mmDdYyyy.trim();
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+};
+
+
+const MONTH_NAMES = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+] as const;
+
+const shiftDisplayDate = (rawDate: string, daysToAdd: number): string => {
+    const trimmed = rawDate.trim();
+
+    // Handles "25 May 2025"
+    const textParts = trimmed.split(/\s+/);
+    if (textParts.length === 3) {
+        const day = Number(textParts[0]);
+        const monthIndex = MONTH_NAMES.findIndex(
+            (m) => m.toLowerCase() === textParts[1].slice(0, 3).toLowerCase(),
+        );
+        const year = Number(textParts[2]);
+
+        if (
+            Number.isInteger(day) &&
+            monthIndex >= 0 &&
+            Number.isInteger(year)
+        ) {
+            const updated = new Date(year, monthIndex, day + daysToAdd);
+            const nextDay = String(updated.getDate()).padStart(2, "0");
+            const nextMonth = MONTH_NAMES[updated.getMonth()];
+            return `${nextDay} ${nextMonth} ${updated.getFullYear()}`;
+        }
+    }
+
+    // Handles "MM/DD/YYYY"
+    const slashParts = trimmed.split("/");
+    if (slashParts.length === 3) {
+        const month = Number(slashParts[0]);
+        const day = Number(slashParts[1]);
+        const year = Number(slashParts[2]);
+
+        if (
+            Number.isInteger(month) &&
+            Number.isInteger(day) &&
+            Number.isInteger(year)
+        ) {
+            const updated = new Date(year, month - 1, day + daysToAdd);
+            const nextMonth = String(updated.getMonth() + 1).padStart(2, "0");
+            const nextDay = String(updated.getDate()).padStart(2, "0");
+            return `${nextMonth}/${nextDay}/${updated.getFullYear()}`;
+        }
+    }
+
+    return trimmed;
 };
 
 interface FarmerContextValue {
@@ -41,6 +106,13 @@ interface FarmerContextValue {
     bookingDraft: FarmerBookingDraft | null;
     confirmedBookings: ConfirmedFarmerBooking[];
     latestConfirmedBooking: ConfirmedFarmerBooking | null;
+    storageRecords: FarmerStorageRecord[]
+    requestEarlyCheckout: (recordId: string) => void;
+    extendStorageRecord: (
+        recordId: string,
+        extraDays: number,
+        additionalFee: number,
+    ) => { previousCheckout: string; newCheckout: string } | null;
     confirmBooking: (
         room: ColdRoomFacility,
         draft: FarmerBookingDraft,
@@ -77,8 +149,9 @@ const generateBookingCode = (facilityName: string, sequence: number): string => 
 
 export const FarmerProvider = ({ children }: { children: ReactNode }) => {
     const [confirmedBookings, setConfirmedBookings] = useState<
-        ConfirmedFarmerBooking[]
-    >([]);
+        ConfirmedFarmerBooking[]>([]);
+    const [storageOverrides, setStorageOverrides] = useState<
+        Record<string, Partial<FarmerStorageRecord>>>({});
     const [bookingDraft, setBookingDraft] =
         useState<FarmerBookingDraft | null>(null);
     const [draftFilters, setDraftFilters] = useState<FarmerSearchFilters>(
@@ -214,6 +287,88 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
 
     const latestConfirmedBooking = confirmedBookings[0] ?? null;
 
+    const storageRecords = useMemo<FarmerStorageRecord[]>(() => {
+        const newRecords: FarmerStorageRecord[] = confirmedBookings.map(
+            (booking) => ({
+                id: booking.id,
+                bookingCode: booking.bookingCode,
+                coldRoomId: booking.coldRoomId,
+                produceType: booking.produceType,
+                crates: booking.crates,
+                facilityName: booking.facilityName,
+                status: "confirmed",
+                category: "active",
+                storagePeriod: `${booking.checkInDate} - ${booking.checkOutDate}`,
+                totalFee: booking.totalAmount,
+                checkInDateLabel: booking.checkInDate,
+                checkOutDateLabel: booking.checkOutDate,
+                availableExtensionDays: 5,
+            }),
+        );
+
+        const existingCodes = new Set(newRecords.map((item) => item.bookingCode));
+        const seeded = INITIAL_FARMER_STORAGE_RECORDS.filter(
+            (item) => !existingCodes.has(item.bookingCode),
+        );
+
+        return [...newRecords, ...seeded].map((record) =>
+            storageOverrides[record.id]
+                ? { ...record, ...storageOverrides[record.id] }
+                : record,
+        );
+    }, [confirmedBookings, storageOverrides]);
+
+    const extendStorageRecord = useCallback(
+        (
+            recordId: string,
+            extraDays: number,
+            additionalFee: number,
+        ): { previousCheckout: string; newCheckout: string } | null => {
+            const target = storageRecords.find((item) => item.id === recordId);
+            if (!target) return null;
+
+            const periodParts = target.storagePeriod.split(" - ");
+            const currentStart =
+                target.checkInDateLabel ?? periodParts[0]?.trim() ?? "";
+            const currentEnd =
+                target.checkOutDateLabel ?? periodParts[1]?.trim() ?? "";
+            const nextEnd = shiftDisplayDate(currentEnd, extraDays);
+            const currentExtension = target.availableExtensionDays ?? 5;
+
+            setStorageOverrides((prev) => ({
+                ...prev,
+                [recordId]: {
+                    ...prev[recordId],
+                    checkOutDateLabel: nextEnd,
+                    storagePeriod: currentStart
+                        ? `${currentStart} - ${nextEnd}`
+                        : target.storagePeriod,
+                    totalFee: target.totalFee + additionalFee,
+                    totalDays:
+                        target.totalDays !== undefined
+                            ? target.totalDays + extraDays
+                            : undefined,
+                    availableExtensionDays: Math.max(0, currentExtension - extraDays),
+                },
+            }));
+
+            return {
+                previousCheckout: currentEnd,
+                newCheckout: nextEnd,
+            };
+        },
+        [storageRecords],
+    );
+
+    const requestEarlyCheckout = useCallback((recordId: string) => {
+        setStorageOverrides((prev) => ({
+            ...prev,
+            [recordId]: {
+                ...prev[recordId],
+                earlyCheckoutRequested: true,
+            },
+        }));
+    }, []);
     
 
     const value = useMemo<FarmerContextValue>(
@@ -228,6 +383,9 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
             bookingDraft,
             confirmedBookings,
             latestConfirmedBooking,
+            storageRecords,
+            requestEarlyCheckout,
+            extendStorageRecord,
             confirmBooking,
             setBookingDraft,
             updateDraftFilter,
@@ -237,18 +395,7 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
             selectColdRoom: setSelectedColdRoom,
             resetFilters,
         }),
-        [
-            draftFilters,
-            appliedFilters,
-            dateRangeLabel,
-            sortBy,
-            viewMode,
-            filteredRooms,
-            selectedColdRoom,
-            updateDraftFilter,
-            applyFilters,
-            resetFilters,
-        ],
+        [draftFilters, appliedFilters, dateRangeLabel, sortBy, viewMode, filteredRooms, selectedColdRoom, bookingDraft, confirmedBookings, latestConfirmedBooking, storageRecords, requestEarlyCheckout, extendStorageRecord, confirmBooking, updateDraftFilter, applyFilters, resetFilters],
     );
 
     return (
