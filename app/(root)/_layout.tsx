@@ -30,6 +30,8 @@ const Layout = () => {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="check-out" />
       </Stack>
     </FarmerProvider>
   );

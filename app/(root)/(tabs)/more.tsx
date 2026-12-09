@@ -5,7 +5,7 @@ import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
 import { UserRole } from "@/types/auth";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import {
@@ -69,12 +69,14 @@ const MoreScreen = () => {
             label: "Account Information",
             subtitle: user?.phoneNumber || "Manage your personal details",
             icon: "person-outline",
+            onPress: () => router.push("/(root)/profile" as unknown as Href),
         },
         {
             id: "notifications",
             label: "Notifications",
             subtitle: "Booking alerts and storage updates",
             icon: "notifications-outline",
+            onPress: () => router.push("/(root)/notifications" as unknown as Href),
         },
         {
             id: "support",

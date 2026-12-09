@@ -1,4 +1,6 @@
+import AttendantProfile from "@/components/dashboards/attendant/AttendantProfile";
 import { Colors } from "@/constants/theme";
+import { useAuth } from "@/contexts/AuthContext";
 import { Image, ImageSource } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
@@ -57,6 +59,12 @@ const MENU_ITEMS: ProfileMenuItem[] = [
 ];
 
 const UserProfileScreen = () => {
+  const { user } = useAuth();
+
+  if (user?.role === "attendant") {
+    return <AttendantProfile />;
+  }
+
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
       <StatusBar style="dark" />

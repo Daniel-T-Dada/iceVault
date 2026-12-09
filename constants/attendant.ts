@@ -285,3 +285,91 @@ export const PRODUCE_CONDITION_OPTIONS: ConditionOption[] = [
         description: "Needs attention before storage",
     },
 ];
+
+export interface AttendantNotificationItem {
+    id: string;
+    type: "booking" | "checkin_request" | "checked_in" | "checkout" | "early_checkout" | "extension_request" | "extension_granted";
+    title: string;
+    message: string;
+    timestamp: string;
+    unread: boolean;
+    bookingId?: string;
+}
+
+export const ATTENDANT_NOTIFICATIONS: AttendantNotificationItem[] = [
+    {
+        id: "notif-1",
+        type: "booking",
+        title: "Storage booking received",
+        message: "Amina Yusuf · IV-24083 has been added to today's arrivals queue.",
+        timestamp: "8 min ago",
+        unread: true,
+        bookingId: "1",
+    },
+    {
+        id: "notif-2",
+        type: "checkin_request",
+        title: "New check-in request",
+        message: "IV-24083 is expected at 09:30 today and is ready for physical receiving.",
+        timestamp: "12 min ago",
+        unread: true,
+        bookingId: "1",
+    },
+    {
+        id: "notif-3",
+        type: "checked_in",
+        title: "Produce checked in",
+        message: "24 crates of peppers are now in Chiller B · Row 02.",
+        timestamp: "1 hr ago",
+        unread: true,
+        bookingId: "2",
+    },
+    {
+        id: "notif-4",
+        type: "checkout",
+        title: "Produce check out completed",
+        message: "IV-24076 was checked out and the receipt is available.",
+        timestamp: "Yesterday",
+        unread: false,
+        bookingId: "4",
+    },
+    {
+        id: "notif-5",
+        type: "early_checkout",
+        title: "Early checkout request submitted",
+        message: "A customer request is waiting for operator review.",
+        timestamp: "Yesterday",
+        unread: false,
+    },
+    {
+        id: "notif-6",
+        type: "extension_request",
+        title: "Storage extension request",
+        message: "An extension request was sent to the operator for approval.",
+        timestamp: "Yesterday",
+        unread: false,
+    },
+    {
+        id: "notif-7",
+        type: "extension_granted",
+        title: "Storage extension granted",
+        message: "An extension request was approved by the operator.",
+        timestamp: "Yesterday",
+        unread: false,
+    },
+];
+
+export const ATTENDANT_PROFILE_INFO = {
+    staffId: "IV-ATT-014",
+    roleTitle: "Attendant · Facility manager",
+    shift: "Morning · 07:00–15:00",
+    defaultPhone: "0806 441 2089",
+    defaultEmail: "kabiru.adamu@icevault.ng",
+    capabilities: [
+        "Booking verification",
+        "Produce check-in",
+        "Storage monitoring",
+        "Produce checkout",
+        "Early checkout and extension requests",
+    ],
+} as const;
