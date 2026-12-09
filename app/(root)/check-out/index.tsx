@@ -6,11 +6,13 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { USE_MOCK_AUTH } from "@/services/api/config";
+import { storageService } from "@/services/storage/storageService";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const CheckoutProduceScreen = () => {
@@ -35,11 +37,29 @@ const CheckoutProduceScreen = () => {
         }
     };
 
-    const handleConfirmRelease = () => {
-        router.push({
-            pathname: "/(root)/check-out/receipt",
-            params: { bookingId: booking.id },
-        } as unknown as Href);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleConfirmRelease = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            if (!USE_MOCK_AUTH) {
+                await storageService.confirmCheckout(booking.id);
+            }
+            router.push({
+                pathname: "/(root)/check-out/receipt",
+                params: { bookingId: booking.id },
+            } as unknown as Href);
+        } catch (error) {
+            Alert.alert(
+                "Checkout failed",
+                error instanceof Error
+                    ? error.message
+                    : "Unable to confirm checkout. Please try again.",
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (

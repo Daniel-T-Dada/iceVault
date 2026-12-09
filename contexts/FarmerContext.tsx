@@ -13,10 +13,15 @@ import {
     DEFAULT_FARMER_FILTERS,
     FARMER_COLD_ROOMS,
 } from "@/constants/farmer";
+import { useAuth } from "@/contexts/AuthContext";
+import { USE_MOCK_AUTH } from "@/services/api/config";
+import { bookingService, type BookingRecord } from "@/services/bookings/bookingService";
+import { paymentService, type PaymentMethod } from "@/services/payments/paymentService";
 import {
     createContext,
     useCallback,
     useContext,
+    useEffect,
     useMemo,
     useState,
     type ReactNode,
@@ -41,11 +46,14 @@ interface FarmerContextValue {
     bookingDraft: FarmerBookingDraft | null;
     confirmedBookings: ConfirmedFarmerBooking[];
     latestConfirmedBooking: ConfirmedFarmerBooking | null;
+    isLoadingBookings: boolean;
+    bookingsError: string | null;
+    refreshBookings: () => Promise<void>;
     confirmBooking: (
         room: ColdRoomFacility,
         draft: FarmerBookingDraft,
         paymentMethod: FarmerPaymentMethod,
-    ) => ConfirmedFarmerBooking;
+    ) => Promise<ConfirmedFarmerBooking>;
     setBookingDraft: (draft: FarmerBookingDraft | null) => void;
     updateDraftFilter: <K extends keyof FarmerSearchFilters>(
         key: K,
@@ -75,10 +83,49 @@ const generateBookingCode = (facilityName: string, sequence: number): string => 
     return `CR-${numericPart}-${suffix}`;
 };
 
+const mapApiBookingToConfirmed = (
+    record: BookingRecord,
+    index: number,
+): ConfirmedFarmerBooking => {
+    const id = String(record.id ?? record._id ?? `remote-${index}`);
+    const facilityName = String(record.facilityName ?? "Cold Room Facility");
+    const rawStatus = String(record.status ?? "Confirmed").toLowerCase();
+    const status: ConfirmedFarmerBooking["status"] =
+        rawStatus === "active" || rawStatus === "checked_in"
+            ? "Active"
+            : rawStatus === "completed" || rawStatus === "checked_out"
+              ? "Completed"
+              : "Confirmed";
+
+    return {
+        id,
+        bookingCode: String(
+            record.bookingCode ?? generateBookingCode(facilityName, index),
+        ),
+        coldRoomId: String(record.facilityId ?? record.coldRoomId ?? ""),
+        facilityName,
+        facilityLocation: String(record.facilityLocation ?? ""),
+        produceType: String(record.produceType ?? "Mixed Produce"),
+        crates: Number(record.crateCount ?? record.crates ?? 1),
+        checkInDate: String(record.startDate ?? record.checkInDate ?? ""),
+        checkOutDate: String(record.endDate ?? record.checkOutDate ?? ""),
+        durationDays: Number(record.durationDays ?? 1),
+        totalAmount: Number(record.totalAmount ?? 0),
+        paymentMethod:
+            (record.paymentMethod as FarmerPaymentMethod | undefined) ??
+            "bank_transfer",
+        status,
+        createdAt: String(record.createdAt ?? new Date().toISOString()),
+    };
+};
+
 export const FarmerProvider = ({ children }: { children: ReactNode }) => {
+    const { isAuthenticated } = useAuth();
     const [confirmedBookings, setConfirmedBookings] = useState<
         ConfirmedFarmerBooking[]
     >([]);
+    const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+    const [bookingsError, setBookingsError] = useState<string | null>(null);
     const [bookingDraft, setBookingDraft] =
         useState<FarmerBookingDraft | null>(null);
     const [draftFilters, setDraftFilters] = useState<FarmerSearchFilters>(
@@ -177,19 +224,73 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
         return sorted;
     }, [appliedFilters, sortBy]);
 
+    const refreshBookings = useCallback(async () => {
+        if (USE_MOCK_AUTH || !isAuthenticated) return;
+
+        setIsLoadingBookings(true);
+        setBookingsError(null);
+        try {
+            const res = await bookingService.getMyBookings();
+            const list = Array.isArray(res.data) ? res.data : [];
+            setConfirmedBookings(list.map(mapApiBookingToConfirmed));
+        } catch (error) {
+            setBookingsError(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to load bookings.",
+            );
+        } finally {
+            setIsLoadingBookings(false);
+        }
+    }, [isAuthenticated]);
+
+    useEffect(() => {
+        refreshBookings();
+    }, [refreshBookings]);
+
     const confirmBooking = useCallback(
-        (
+        async (
             room: ColdRoomFacility,
             draft: FarmerBookingDraft,
             paymentMethod: FarmerPaymentMethod,
-        ): ConfirmedFarmerBooking => {
+        ): Promise<ConfirmedFarmerBooking> => {
             const bookingCode = generateBookingCode(
                 room.name,
                 confirmedBookings.length,
             );
 
+            let remoteId: string | undefined;
+
+            if (!USE_MOCK_AUTH && isAuthenticated) {
+                const created = await bookingService.create({
+                    facilityId: room.id,
+                    facilityName: room.name,
+                    facilityLocation: room.location,
+                    produceType: draft.produceType,
+                    crateCount: draft.crates,
+                    startDate: toIsoDisplayDate(draft.checkInDate),
+                    endDate: toIsoDisplayDate(draft.checkOutDate),
+                    durationDays: draft.durationDays,
+                    totalAmount: draft.estimatedTotal,
+                    paymentMethod,
+                });
+
+                remoteId = created.data?.id ?? created.data?._id ?? created.id ?? created._id;
+
+                if (remoteId && paymentMethod !== "cash") {
+                    const apiMethod: PaymentMethod =
+                        paymentMethod === "card" ? "card" : "bank_transfer";
+                    await paymentService.initiate({
+                        bookingId: String(remoteId),
+                        method: apiMethod,
+                        amount: Math.round(draft.estimatedTotal * 100),
+                        transactionReference: `IV-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+                    });
+                }
+            }
+
             const newBooking: ConfirmedFarmerBooking = {
-                id: `fb-${Date.now()}`,
+                id: remoteId ? String(remoteId) : `fb-${Date.now()}`,
                 bookingCode,
                 coldRoomId: room.id,
                 facilityName: room.name,
@@ -209,7 +310,7 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
             setBookingDraft(null);
             return newBooking;
         },
-        [confirmedBookings.length],
+        [confirmedBookings.length, isAuthenticated],
     );
 
     const latestConfirmedBooking = confirmedBookings[0] ?? null;
@@ -228,6 +329,9 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
             bookingDraft,
             confirmedBookings,
             latestConfirmedBooking,
+            isLoadingBookings,
+            bookingsError,
+            refreshBookings,
             confirmBooking,
             setBookingDraft,
             updateDraftFilter,
@@ -245,6 +349,13 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
             viewMode,
             filteredRooms,
             selectedColdRoom,
+            bookingDraft,
+            confirmedBookings,
+            latestConfirmedBooking,
+            isLoadingBookings,
+            bookingsError,
+            refreshBookings,
+            confirmBooking,
             updateDraftFilter,
             applyFilters,
             resetFilters,

@@ -5,6 +5,7 @@ import { Colors } from "@/constants/theme";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -39,7 +40,7 @@ interface ReserveSpaceDrawerProps {
         room: ColdRoomFacility,
         draft: FarmerBookingDraft,
         method: FarmerPaymentMethod,
-    ) => ConfirmedFarmerBooking;
+    ) => Promise<ConfirmedFarmerBooking>;
     onClose: () => void;
 }
 
@@ -89,11 +90,25 @@ const ReserveSpaceDrawer = ({
         setView("review");
     };
 
-    const handleConfirmPayment = (method: FarmerPaymentMethod) => {
-        if (!currentDraft) return;
-        const createdBooking = onConfirmBooking(room, currentDraft, method);
-        setConfirmedBooking(createdBooking);
-        setView("confirmed");
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleConfirmPayment = async (method: FarmerPaymentMethod) => {
+        if (!currentDraft || isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            const createdBooking = await onConfirmBooking(room, currentDraft, method);
+            setConfirmedBooking(createdBooking);
+            setView("confirmed");
+        } catch (error) {
+            Alert.alert(
+                "Booking failed",
+                error instanceof Error
+                    ? error.message
+                    : "Unable to complete booking. Please try again.",
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const handleViewInStorage = () => {

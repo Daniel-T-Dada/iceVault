@@ -2,6 +2,9 @@
 
 
 import {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import { setAuthTokenGetter } from '@/services/api/client';
+import { USE_MOCK_AUTH } from '@/services/api/config';
+import { backendAuthService } from '@/services/auth/backendAuthService';
 import { localAuthService } from '@/services/auth/localAuthService';
 import { initDatabase } from '@/services/database';
 import {AuthSession, IAuthService, SignInPayload, SignUpPayload, User} from '@/types/auth';
@@ -24,14 +27,17 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-// TODO: When the Backend guys are ready with their API, we will switch this part to use the backendAuthService instead of the localAuthService.
-const authService: IAuthService = localAuthService;
+const authService: IAuthService = USE_MOCK_AUTH ? localAuthService : backendAuthService;
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [session, setSession] = useState<AuthSession | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isJustVerified, setIsJustVerified] = useState<boolean>(false);
     const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+
+    useEffect(() => {
+        setAuthTokenGetter(() => session?.token ?? null);
+    }, [session]);
 
     useEffect(() => {
         let isMounted = true;

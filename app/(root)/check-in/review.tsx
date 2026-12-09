@@ -15,10 +15,12 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { USE_MOCK_AUTH } from "@/services/api/config";
+import { storageService } from "@/services/storage/storageService";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const formatReviewTimestamp = (raw?: string): string => {
@@ -109,22 +111,46 @@ const ProduceCheckInReviewScreen = () => {
         handleBack();
     };
 
-    const handleConfirmCheckIn = () => {
-        router.push({
-            pathname: "/(root)/check-in/confirmed",
-            params: {
-                bookingId: booking.id,
-                produceType,
-                actualReceived: String(actualReceived),
-                unit,
-                checkInDateTime: params.checkInDateTime ?? "",
-                attendantName:
-                    params.attendantName ?? user?.fullName ?? "Chinedu Okafor",
-                condition: params.condition ?? "good",
-                conditionNotes,
-                photoCount: params.photoCount ?? "1",
-            },
-        } as unknown as Href);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleConfirmCheckIn = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            if (!USE_MOCK_AUTH) {
+                await storageService.checkIn({
+                    bookingId: booking.id,
+                    produceCondition: params.condition ?? "good",
+                    crateCount: actualReceived,
+                    notes: conditionNotes,
+                });
+            }
+
+            router.push({
+                pathname: "/(root)/check-in/confirmed",
+                params: {
+                    bookingId: booking.id,
+                    produceType,
+                    actualReceived: String(actualReceived),
+                    unit,
+                    checkInDateTime: params.checkInDateTime ?? "",
+                    attendantName:
+                        params.attendantName ?? user?.fullName ?? "Chinedu Okafor",
+                    condition: params.condition ?? "good",
+                    conditionNotes,
+                    photoCount: params.photoCount ?? "1",
+                },
+            } as unknown as Href);
+        } catch (error) {
+            Alert.alert(
+                "Check-in failed",
+                error instanceof Error
+                    ? error.message
+                    : "Unable to complete check-in. Please try again.",
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
