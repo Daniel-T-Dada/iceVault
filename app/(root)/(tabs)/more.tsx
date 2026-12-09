@@ -3,6 +3,7 @@
 
 import AttendantHeader from "@/components/dashboards/attendant/home/AttendantHeader";
 import FarmerHeader from "@/components/dashboards/farmer/bookings/FarmerHeader";
+import OperatorHeader from "@/components/dashboards/operator/OperatorHeader";
 import LogoutConfirmModal from "@/components/more/LogoutConfirmModal";
 import MoreMenuCard from "@/components/more/MoreMenuCard";
 import { ATTENDANT_HUB_NAME } from "@/constants/attendant";
@@ -18,6 +19,7 @@ const MoreScreen = () => {
     const auth = useAuth();
     const user = auth.user;
     const isAttendant = user?.role === "attendant";
+    const isOperator = user?.role === "operator";
     const [logoutModalVisible, setLogoutModalVisible] = useState(false);
 
     const handleOpenProfile = () => {
@@ -37,14 +39,19 @@ const MoreScreen = () => {
             await auth.signOut();
         }
 
-        router.replace("/(auth)/signin" as unknown as Href);
+        router.replace("/(auth)/sign-in" as unknown as Href);
     };
 
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
             <StatusBar style="dark" />
 
-            {isAttendant ? (
+            {isOperator ? (
+                <OperatorHeader
+                    onPressNotifications={handleOpenNotifications}
+                    onPressProfile={handleOpenProfile}
+                />
+            ) : isAttendant ? (
                 <AttendantHeader
                     hubName={ATTENDANT_HUB_NAME}
                     fullName={user?.fullName || "Kabiru Adamu"}

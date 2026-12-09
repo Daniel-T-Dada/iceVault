@@ -1,10 +1,11 @@
-
+import AttendantDashboard from "@/components/dashboards/attendant/AttendantDashboard";
+import FarmerDashboard from "@/components/dashboards/farmer/FarmerDashboard";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOperator } from "@/contexts/OperatorContext";
+import { Redirect, type Href } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import FarmerDashboard from "@/components/dashboards/farmer/FarmerDashboard"
-import AttendantDashboard from "@/components/dashboards/attendant/AttendantDashboard";
 
 const RolePlaceholder = ({ roleTitle }: { roleTitle: string }) => {
   const { user } = useAuth();
@@ -22,11 +23,15 @@ const RolePlaceholder = ({ roleTitle }: { roleTitle: string }) => {
 
 const DashboardScreen = () => {
   const { user } = useAuth();
+  const { verificationStatus } = useOperator();
 
   switch (user?.role) {
     case "attendant":
       return <AttendantDashboard />;
     case "operator":
+      if (verificationStatus === "none") {
+        return <Redirect href={"/(root)/facility-onboarding" as Href} />;
+      }
       return <RolePlaceholder roleTitle="Operator" />;
     case "farmer":
     default:
