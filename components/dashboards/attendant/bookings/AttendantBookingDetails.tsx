@@ -21,22 +21,35 @@ import BookingDetailsHeader from "./details/BookingDetailsHeader";
 import BookingNotesCard from "./details/BookingNotesCard";
 import BookingSummaryCard from "./details/BookingSummaryCard";
 import ContactCustomerCard from "./details/ContactCustomerCard";
+import PendingBookingInfoCard from "./details/PendingBookingInfoCard";
+import PendingCheckoutHeaderCard from "./details/PendingCheckoutHeaderCard";
+import PendingContactCustomerCard from "./details/PendingContactCustomerCard";
+import type { BookingStatus } from "./types";
 
 interface AttendantBookingDetailsProps {
     bookingId?: string;
+    statusOverride?: BookingStatus;
 }
 
 const AttendantBookingDetails = ({
     bookingId,
+    statusOverride,
 }: AttendantBookingDetailsProps) => {
     const { user } = useAuth();
 
     const booking = useMemo(() => {
-        return (
+        const found =
             ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [bookingId]);
+            ATTENDANT_BOOKINGS[0];
+
+        return statusOverride ? { ...found, status: statusOverride } : found;
+    }, [bookingId, statusOverride]);
+
+    const isPendingCheckout = booking.status === "pending_checkout";
+    const isCheckedOutOrCompleted =
+        booking.status === "checked_out" || booking.status === "completed";
+    const usesGridDetailsLayout = isPendingCheckout || isCheckedOutOrCompleted;
+    const isInStorage = booking.status === "in_storage";
 
     const handleBack = () => {
         if (router.canGoBack()) {
@@ -53,7 +66,7 @@ const AttendantBookingDetails = ({
         } as unknown as Href);
     };
 
-    const handleProceedToCheckOut = () => {
+    const handleProceedToCheckout = () => {
         router.push({
             pathname: "/(root)/check-out",
             params: { bookingId: booking.id },
@@ -62,38 +75,18 @@ const AttendantBookingDetails = ({
 
     const handleViewReceipt = () => {
         router.push({
-            pathname: "/(root)/check-out/receipt",
+            pathname: "/(root)/check-out/confirmed",
             params: { bookingId: booking.id },
         } as unknown as Href);
     };
 
-    const handleEarlyCheckoutRequest = () => {
-        Alert.alert(
-            "Early Check-Out Request",
-            `Send an early check-out request for ${booking.bookingCode} (${booking.farmerName}) to the operator?`,
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Proceed to Checkout",
-                    onPress: handleProceedToCheckOut,
-                },
-            ]
-        );
+    const handleRequestEarlyCheckout = () => {
+        console.log("Request early check out for:", booking.bookingCode);
     };
 
-    const handleManageExtension = () => {
-        Alert.alert(
-            "Storage Extension",
-            `Extension options for ${booking.bookingCode} (${booking.storageDates}) can be submitted for operator approval.`,
-            [{ text: "OK" }]
-        );
+    const handleManageStorageExtension = () => {
+        console.log("Manage storage extension for:", booking.bookingCode);
     };
-
-    const isPendingCheckIn = booking.status === "pending_checkin";
-    const isInStorage = booking.status === "in_storage";
-    const isPendingCheckout = booking.status === "pending_checkout";
-    const isCheckedOut = booking.status === "checked_out";
-    const showActionHeroCard = isPendingCheckout || isCheckedOut;
 
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
@@ -104,96 +97,73 @@ const AttendantBookingDetails = ({
                 onPressProfile={() => router.push("/(root)/profile" as unknown as Href)}
             />
 
-            <ScrollView
-                contentContainerStyle={styles.scrollContent}
-                showsVerticalScrollIndicator={false}
-            >
-                {showActionHeroCard ? (
-                    <View style={styles.heroSection}>
-                        <Pressable
-                            accessibilityRole="button"
-                            hitSlop={8}
-                            onPress={handleBack}
-                            style={({ pressed }) => [
-                                styles.backRow,
-                                pressed && styles.pressed,
-                            ]}
-                        >
-                            <Ionicons name="arrow-back" size={16} color={Colors.primary} />
-                            <Text style={styles.backText}>Back to bookings</Text>
-                        </Pressable>
-
-                        <View style={styles.identityCard}>
-                            <Text style={styles.identityCode}>{booking.bookingCode}</Text>
-                            <Text style={styles.identityMeta}>
-                                Created {booking.createdDate} · {booking.expectedDate},{" "}
-                                {booking.expectedTime}
-                            </Text>
-                            <View style={styles.badgeWrap}>
-                                <BookingStatusBadge status={booking.status} />
-                            </View>
-                            <Pressable
-                                accessibilityRole="button"
-                                onPress={
-                                    isPendingCheckout
-                                        ? handleProceedToCheckOut
-                                        : handleViewReceipt
-                                }
-                                style={({ pressed }) => [
-                                    styles.heroButton,
-                                    pressed && styles.pressed,
-                                ]}
-                            >
-                                <Ionicons
-                                    name={
-                                        isPendingCheckout
-                                            ? "arrow-forward"
-                                            : "receipt-outline"
-                                    }
-                                    size={18}
-                                    color={Colors.onPrimary}
-                                />
-                                <Text style={styles.heroButtonText}>
-                                    {isPendingCheckout
-                                        ? "Proceed to checkout"
-                                        : "View receipt"}
-                                </Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                ) : (
-                    <BookingDetailsHeader
+            {usesGridDetailsLayout ? (
+                <ScrollView
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <PendingCheckoutHeaderCard
                         bookingCode={booking.bookingCode}
                         status={booking.status}
                         createdDate={booking.createdDate}
                         expectedDate={booking.expectedDate}
                         expectedTime={booking.expectedTime}
                         onPressBack={handleBack}
+                        onProceedToCheckout={handleProceedToCheckout}
+                        onViewReceipt={handleViewReceipt}
                     />
-                )}
 
-                <BookingSummaryCard booking={booking} />
+                    <PendingBookingInfoCard booking={booking} />
 
-                <AssignedFacilityCard
-                    facilityName={booking.facilityName}
-                    facilityLocation={booking.facilityLocation}
-                    chillerSlot={booking.chillerSlot}
-                />
+                    <AssignedFacilityCard
+                        facilityName={booking.facilityName}
+                        facilityLocation={booking.facilityLocation}
+                        chillerSlot={booking.chillerSlot}
+                    />
 
-                <BookingNotesCard notes={booking.notes} />
+                    <PendingContactCustomerCard
+                        phoneNumber={booking.phoneNumber}
+                        showStorageActions={isPendingCheckout}
+                        onPressEarlyCheckout={handleRequestEarlyCheckout}
+                        onPressManageExtension={handleManageStorageExtension}
+                    />
+                </ScrollView>
+            ) : (
+                <>
+                    <ScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <BookingDetailsHeader
+                            bookingCode={booking.bookingCode}
+                            status={booking.status}
+                            createdDate={booking.createdDate}
+                            expectedDate={booking.expectedDate}
+                            expectedTime={booking.expectedTime}
+                            onPressBack={handleBack}
+                        />
 
-                <ContactCustomerCard
-                    phoneNumber={booking.phoneNumber}
-                    showPrimaryPhone={showActionHeroCard}
-                    showStorageActions={isInStorage || isPendingCheckout}
-                    onRequestEarlyCheckout={handleEarlyCheckoutRequest}
-                    onManageExtension={handleManageExtension}
-                />
-            </ScrollView>
+                        <BookingSummaryCard booking={booking} />
 
-            {isPendingCheckIn ? (
-                <BookingDetailsFooter onProceedToCheckIn={handleProceedToCheckIn} />
-            ) : null}
+                        <AssignedFacilityCard
+                            facilityName={booking.facilityName}
+                            facilityLocation={booking.facilityLocation}
+                            chillerSlot={booking.chillerSlot}
+                        />
+
+                        <BookingNotesCard notes={booking.notes} />
+
+                        <ContactCustomerCard
+                            phoneNumber={booking.phoneNumber}
+                            isInStorage={isInStorage}
+                            onPressEarlyCheckout={handleRequestEarlyCheckout}
+                            onPressManageExtension={handleManageStorageExtension}
+                        />
+                    </ScrollView>
+
+                    <BookingDetailsFooter onProceedToCheckIn={handleProceedToCheckIn} />
+                </>
+            )}
         </SafeAreaView>
     );
 };

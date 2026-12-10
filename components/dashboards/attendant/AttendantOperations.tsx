@@ -1,3 +1,7 @@
+
+
+
+import AttendantHeader from "@/components/dashboards/attendant/home/AttendantHeader";
 import {
     ATTENDANT_BOOKINGS,
     ATTENDANT_HUB_NAME,
@@ -6,90 +10,99 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
-import { Ionicons } from "@expo/vector-icons";
 import { router, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ComponentRef, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import BookingCard from "./bookings/BookingCard";
-import BookingsFilterHeader from "./bookings/BookingsFilterHeader";
-import FilterPickerModal from "./bookings/FilterPickerModal";
-import { BookingRecord, BookingStatus } from "./bookings/types";
-import AttendantHeader from "./home/AttendantHeader";
+import type { BookingRecord, BookingStatus } from "./bookings/types";
+import OperationsFilterCard from "./operations/OperationsFilterCard";
+import OperationsHeaderSection from "./operations/OperationsHeaderSection";
+import OperationsSectionGroup from "./operations/OperationsSectionGroup";
 
-interface OperationGroup {
-    status: BookingStatus;
+
+interface OperationSectionMeta {
+    key: string;
     title: string;
     subtitle: string;
+    statuses: BookingStatus[];
 }
 
-const OPERATION_GROUPS: OperationGroup[] = [
+const OPERATION_SECTIONS: OperationSectionMeta[] = [
     {
-        status: "pending_checkin",
+        key: "pending-checkin",
         title: "Pending check-in",
         subtitle: "Bookings waiting for physical receiving",
+        statuses: ["pending_checkin", "confirmed"],
     },
     {
-        status: "in_storage",
+        key: "in-storage",
         title: "In storage",
         subtitle: "Produce currently held at the facility",
+        statuses: ["in_storage"],
     },
     {
-        status: "pending_checkout",
+        key: "pending-checkout",
         title: "Pending check out",
         subtitle: "Storage period has ended or release is due",
+        statuses: ["pending_checkout"],
     },
     {
-        status: "checked_out",
+        key: "checked-out",
         title: "Checked out",
         subtitle: "Produce has been released",
+        statuses: ["checked_out", "completed"],
     },
 ];
 
 const AttendantOperations = () => {
     const { user } = useAuth();
+    const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedDate, setSelectedDate] = useState("all");
     const [selectedStatus, setSelectedStatus] = useState("all");
-    const [activePicker, setActivePicker] = useState<"date" | "status" | null>(null);
 
-    const selectedDateLabel =
-        BOOKING_DATE_OPTIONS.find((item) => item.value === selectedDate)?.label ||
-        "All dates";
-    const selectedStatusLabel =
-        BOOKING_STATUS_OPTIONS.find((item) => item.value === selectedStatus)
-            ?.label || "All statuses";
+    const uniqueBookings = useMemo(() => {
+        const seenCodes = new Set<string>();
+        return ATTENDANT_BOOKINGS.filter((item) => {
+            if (item.id === "bk-pending-checkout-1") return false;
+            if (seenCodes.has(item.bookingCode)) return false;
+            seenCodes.add(item.bookingCode);
+            return true;
+        });
+    }, []);
 
     const filteredBookings = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
+        const normalizedQuery = searchQuery.trim().toLowerCase();
 
-        return ATTENDANT_BOOKINGS.filter((booking) => {
-            const matchesSearch =
-                !query ||
-                booking.bookingCode.toLowerCase().includes(query) ||
-                booking.farmerName.toLowerCase().includes(query) ||
-                booking.phoneNumber.toLowerCase().includes(query) ||
-                booking.produce.toLowerCase().includes(query);
+        return uniqueBookings.filter((booking) => {
+            if (selectedDate !== "all" && booking.expectedDate !== selectedDate) {
+                return false;
+            }
 
-            const matchesDate =
-                selectedDate === "all" || booking.expectedDate === selectedDate;
-            const matchesStatus =
-                selectedStatus === "all" || booking.status === selectedStatus;
+            if (selectedStatus !== "all" && booking.status !== selectedStatus) {
+                return false;
+            }
 
-            return matchesSearch && matchesDate && matchesStatus;
+            if (!normalizedQuery) return true;
+
+            return (
+                booking.bookingCode.toLowerCase().includes(normalizedQuery) ||
+                booking.farmerName.toLowerCase().includes(normalizedQuery) ||
+                booking.phoneNumber.toLowerCase().includes(normalizedQuery) ||
+                booking.produce.toLowerCase().includes(normalizedQuery)
+            );
         });
-    }, [searchQuery, selectedDate, selectedStatus]);
+    }, [uniqueBookings, searchQuery, selectedDate, selectedStatus]);
 
-    const groupedBookings = useMemo(() => {
-        return OPERATION_GROUPS.map((group) => ({
-            ...group,
-            items: filteredBookings.filter((b) => b.status === group.status),
+    const sections = useMemo(() => {
+        return OPERATION_SECTIONS.map((section) => ({
+            ...section,
+            items: filteredBookings.filter((booking) =>
+                section.statuses.includes(booking.status),
+            ),
         })).filter(
-            (group) =>
-                selectedStatus === "all" ||
-                group.status === selectedStatus ||
-                group.items.length > 0
+            (section) => selectedStatus === "all" || section.items.length > 0,
         );
     }, [filteredBookings, selectedStatus]);
 
@@ -99,7 +112,7 @@ const AttendantOperations = () => {
         setSelectedStatus("all");
     };
 
-    const handlePressBooking = (booking: BookingRecord) => {
+    const handleOpenBooking = (booking: BookingRecord) => {
         router.push({
             pathname: "/(root)/bookings/[id]",
             params: { id: booking.id },
@@ -112,105 +125,43 @@ const AttendantOperations = () => {
             <AttendantHeader
                 hubName={ATTENDANT_HUB_NAME}
                 fullName={user?.fullName || "Kabiru Adamu"}
-                onPressProfile={() => router.push("/(root)/profile" as unknown as Href)}
+                onPressProfile={() => router.push("/(root)/(tabs)/more")}
             />
 
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
-                showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
-                <View style={styles.headingBlock}>
-                    <Text style={styles.title}>Today’s Operations</Text>
-                    <Text style={styles.subtitle}>
-                        Verify arrivals, monitor stored produce and release bookings ready
-                        for checkout.
-                    </Text>
-
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => router.push("/(root)/booking-lookup" as unknown as Href)}
-                        style={({ pressed }) => [
-                            styles.findBookingButton,
-                            pressed && styles.pressed,
-                        ]}
-                    >
-                        <Ionicons name="search-outline" size={18} color={Colors.onPrimary} />
-                        <Text style={styles.findBookingText}>Find a booking</Text>
-                    </Pressable>
-                </View>
-
-                <BookingsFilterHeader
-                    hubName={ATTENDANT_HUB_NAME}
-                    searchQuery={searchQuery}
-                    onChangeSearch={setSearchQuery}
-                    selectedDateLabel={selectedDateLabel}
-                    selectedStatusLabel={selectedStatusLabel}
-                    onPressDateFilter={() => setActivePicker("date")}
-                    onPressStatusFilter={() => setActivePicker("status")}
-                    filteredCount={filteredBookings.length}
-                    totalCount={ATTENDANT_BOOKINGS.length}
-                    lastUpdated="10:05"
+                <OperationsHeaderSection
+                    onPressFindBooking={() => searchInputRef.current?.focus()}
                 />
 
-                <Pressable
-                    accessibilityRole="button"
-                    onPress={handleResetFilters}
-                    style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}
-                >
-                    <Text style={styles.resetButtonText}>Reset</Text>
-                </Pressable>
+                <OperationsFilterCard
+                    searchInputRef={searchInputRef}
+                    searchQuery={searchQuery}
+                    selectedDate={selectedDate}
+                    selectedStatus={selectedStatus}
+                    dateOptions={BOOKING_DATE_OPTIONS}
+                    statusOptions={BOOKING_STATUS_OPTIONS}
+                    onChangeSearch={setSearchQuery}
+                    onSelectDate={setSelectedDate}
+                    onSelectStatus={setSelectedStatus}
+                    onReset={handleResetFilters}
+                />
 
-                {groupedBookings.map((group) => (
-                    <View key={group.status} style={styles.groupSection}>
-                        <View style={styles.groupHeaderRow}>
-                            <Text style={styles.groupTitle}>{group.title}</Text>
-                            <View style={styles.countBadge}>
-                                <Text style={styles.countBadgeText}>
-                                    {String(group.items.length).padStart(2, "0")}
-                                </Text>
-                            </View>
-                        </View>
-                        <Text style={styles.groupSubtitle}>{group.subtitle}</Text>
+                <Text style={styles.lastUpdatedText}>Last updated 10:05</Text>
 
-                        {group.items.length === 0 ? (
-                            <View style={styles.emptyGroupCard}>
-                                <Text style={styles.emptyGroupText}>
-                                    No bookings in this stage
-                                </Text>
-                            </View>
-                        ) : (
-                            <View style={styles.cardsStack}>
-                                {group.items.map((booking) => (
-                                    <BookingCard
-                                        key={booking.id}
-                                        booking={booking}
-                                        onPress={handlePressBooking}
-                                    />
-                                ))}
-                            </View>
-                        )}
-                    </View>
+                {sections.map((section) => (
+                    <OperationsSectionGroup
+                        key={section.key}
+                        title={section.title}
+                        subtitle={section.subtitle}
+                        bookings={section.items}
+                        onPressBooking={handleOpenBooking}
+                    />
                 ))}
             </ScrollView>
-
-            <FilterPickerModal
-                visible={activePicker === "date"}
-                title="Filter by date"
-                options={BOOKING_DATE_OPTIONS}
-                selectedValue={selectedDate}
-                onSelect={setSelectedDate}
-                onClose={() => setActivePicker(null)}
-            />
-
-            <FilterPickerModal
-                visible={activePicker === "status"}
-                title="Filter by status"
-                options={BOOKING_STATUS_OPTIONS}
-                selectedValue={selectedStatus}
-                onSelect={setSelectedStatus}
-                onClose={() => setActivePicker(null)}
-            />
         </SafeAreaView>
     );
 };
@@ -223,107 +174,15 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.surfaceLow,
     },
     scrollContent: {
-        flexGrow: 1,
         paddingHorizontal: 18,
         paddingTop: 18,
         paddingBottom: 28,
         gap: 16,
     },
-    headingBlock: {
-        gap: 10,
-    },
-    title: {
-        fontSize: 24,
-        lineHeight: 32,
-        fontWeight: "700",
-        color: Colors.onSurface,
-    },
-    subtitle: {
-        fontSize: 14,
-        lineHeight: 20,
+    lastUpdatedText: {
+        fontSize: 11,
+        lineHeight: 15,
         fontWeight: "400",
-        color: Colors.onSurfaceVariant,
-    },
-    findBookingButton: {
-        height: 48,
-        borderRadius: 999,
-        backgroundColor: Colors.primary,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        marginTop: 4,
-    },
-    findBookingText: {
-        fontSize: 14,
-        lineHeight: 20,
-        fontWeight: "600",
-        color: Colors.onPrimary,
-    },
-    pressed: {
-        opacity: 0.8,
-    },
-    resetButton: {
-        height: 44,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: Colors.outlineVariant,
-        backgroundColor: Colors.surface,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    resetButtonText: {
-        fontSize: 13,
-        lineHeight: 18,
-        fontWeight: "600",
-        color: Colors.primary,
-    },
-    groupSection: {
-        gap: 8,
-    },
-    groupHeaderRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-    groupTitle: {
-        fontSize: 17,
-        lineHeight: 24,
-        fontWeight: "700",
-        color: Colors.onSurface,
-    },
-    countBadge: {
-        backgroundColor: Colors.primaryContainer,
-        borderRadius: 999,
-        paddingHorizontal: 10,
-        paddingVertical: 3,
-    },
-    countBadgeText: {
-        fontSize: 12,
-        lineHeight: 16,
-        fontWeight: "700",
-        color: Colors.primary,
-    },
-    groupSubtitle: {
-        fontSize: 12,
-        lineHeight: 17,
-        fontWeight: "400",
-        color: Colors.outline,
-    },
-    cardsStack: {
-        gap: 12,
-        marginTop: 4,
-    },
-    emptyGroupCard: {
-        backgroundColor: Colors.surface,
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: Colors.borderLight,
-        padding: 16,
-        alignItems: "center",
-    },
-    emptyGroupText: {
-        fontSize: 13,
         color: Colors.outline,
     },
 });

@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { useOperator } from "@/contexts/OperatorContext";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -14,8 +15,11 @@ const CHECK_ICON = require("../../assets/icons/check-verified.svg");
 const VerificationScreen = () => {
   const { fullName } = useLocalSearchParams<{ fullName?: string }>();
   const { user, clearJustVerified } = useAuth();
+  const { verificationStatus } = useOperator();
 
   const displayName = user?.fullName || fullName || "Musa Danjuma";
+  const needsFacilityOnboarding =
+    user?.role === "operator" && verificationStatus === "none";
 
   useEffect(() => {
     return () => {
@@ -25,6 +29,12 @@ const VerificationScreen = () => {
 
   const handleGoToDashboard = () => {
     clearJustVerified();
+
+    if (needsFacilityOnboarding) {
+      router.replace("/(root)/facility-onboarding" as Href);
+      return;
+    }
+
     router.replace("/(root)/(tabs)/dashboard");
   };
 
@@ -54,7 +64,14 @@ const VerificationScreen = () => {
               Your account has been verified.
             </Text>
 
-            <Button title="Go to Dashboard" onPress={handleGoToDashboard} />
+            <Button
+              title={
+                needsFacilityOnboarding
+                  ? "Register Facility"
+                  : "Go to Dashboard"
+              }
+              onPress={handleGoToDashboard}
+            />
           </View>
         </View>
       </View>

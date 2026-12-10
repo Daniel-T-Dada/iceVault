@@ -11,6 +11,7 @@ import type { FloorActivityEvent } from "@/components/dashboards/attendant/home/
 import type { RecentBookingEvent } from "@/components/dashboards/attendant/home/RecentBookingActivityCard";
 import type { StatCardItem } from "@/components/dashboards/attendant/home/StatCard";
 import type { ConditionOption } from "@/components/dashboards/attendant/check-in/types";
+import type { AttendantNotification } from "@/components/dashboards/attendant/notifications/types";
 
 export const MAX_CONDITION_PHOTOS = 4;
 
@@ -116,6 +117,27 @@ export const FLOOR_ACTIVITY_EVENTS: FloorActivityEvent[] = [
 
 export const ATTENDANT_BOOKINGS: BookingRecord[] = [
     {
+        id: "bk-pending-checkout-1",
+        bookingCode: "IV-24082",
+        farmerName: "Chinedu Okafor",
+        phoneNumber: "0805 662 1044",
+        produce: "Peppers",
+        crates: 24,
+        storageUnits: 24,
+        storageDates: "22 Nov – 30 Nov 2026",
+        daysReserved: 8,
+        dailyRate: "₦1,800",
+        createdDate: "20 Nov 2026",
+        expectedDate: "22 Nov",
+        expectedTime: "09:30",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller A · Row 04",
+        status: "pending_checkout",
+        notes:
+            "Customer will arrive with two assistants. Keep crates in the low-humidity tomato zone.",
+    },
+    {
         id: "1",
         bookingCode: "IV-24083",
         farmerName: "Amina Yusuf",
@@ -123,17 +145,17 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         produce: "Tomatoes",
         produceCategory: "Fresh produce",
         crates: 48,
+        storageUnits: 48,
         createdDate: "20 Nov 2026",
         expectedDate: "22 Nov",
         expectedTime: "09:30",
-        storageDates: "22 Nov – 29 Nov 2026",
-        durationLabel: "7 days reserved",
-        dailyRate: "₦1,800",
+        storageDates: "22 Nov – 27 Nov 2026",
+        durationLabel: "5 days reserved",
+        dailyRate: "₦1,600",
         facilityName: "Kano Fresh Hub",
         facilityLocation: "Kano, Nigeria",
-        chillerSlot: "Chiller A · Row 04",
-        notes:
-            "Customer will arrive with two assistants. Keep crates in the low-humidity tomato zone.",
+        chillerSlot: "Chiller A · Row 02",
+        notes: "Inspect crates on arrival and store in Zone A.",
         status: "pending_checkin",
     },
     {
@@ -234,6 +256,29 @@ export const ATTENDANT_BOOKINGS: BookingRecord[] = [
         chillerSlot: "Chiller A · Row 06",
         status: "checked_out",
     },
+
+    {
+        id: "6",
+        bookingCode: "IV-24068",
+        farmerName: "Babatunde Akinyemi",
+        phoneNumber: "0814 321 5608",
+        produce: "Cucumber",
+        produceCategory: "Fresh produce",
+        crates: 30,
+        storageUnits: 24,
+        createdDate: "20 Nov 2026",
+        expectedDate: "20 Nov",
+        expectedTime: "08:30AM",
+        storageDates: "17 Nov – 20 Nov 2026",
+        durationLabel: "3 days reserved",
+        dailyRate: "₦1,500",
+        facilityName: "Kano Fresh Hub",
+        facilityLocation: "Kano, Nigeria",
+        chillerSlot: "Chiller A · Row 04",
+        notes:
+            "Checked in by Kabiru Adamu at 02:39. Maintain airflow around the top stack.",
+        status: "checked_out",
+    },
 ];
 
 export const BOOKING_DATE_OPTIONS: FilterOption[] = [
@@ -286,90 +331,96 @@ export const PRODUCE_CONDITION_OPTIONS: ConditionOption[] = [
     },
 ];
 
-export interface AttendantNotificationItem {
-    id: string;
-    type: "booking" | "checkin_request" | "checked_in" | "checkout" | "early_checkout" | "extension_request" | "extension_granted";
-    title: string;
-    message: string;
-    timestamp: string;
-    unread: boolean;
-    bookingId?: string;
-}
+export const ATTENDANT_PROFILE_DATA = {
+    staffId: "IV-ATT-014",
+    roleTitle: "Attendant · Facility manager",
+    phoneNumber: "0806 441 2089",
+    email: "kabiru.adamu@icevault.ng",
+    currentShift: "Morning · 07:00–15:00",
+    facilityLocation: "Kano, Nigeria",
+} as const;
 
-export const ATTENDANT_NOTIFICATIONS: AttendantNotificationItem[] = [
+export const ATTENDANT_WORKSPACE_PERMISSIONS: string[] = [
+    "Booking verification",
+    "Produce check-in",
+    "Storage monitoring",
+    "Produce checkout",
+    "Early checkout and extension requests",
+];
+
+export const ATTENDANT_NOTIFICATION_PREFERENCES = [
+    {
+        id: "notif-checkin-release",
+        label: "Check-in and release updates",
+        status: "Enabled",
+    },
+    {
+        id: "notif-operator-decisions",
+        label: "Operator decisions",
+        status: "Enabled",
+    },
+] as const;
+
+export const ATTENDANT_NOTIFICATIONS: AttendantNotification[] = [
     {
         id: "notif-1",
-        type: "booking",
+        category: "booking_received",
         title: "Storage booking received",
-        message: "Amina Yusuf · IV-24083 has been added to today's arrivals queue.",
+        message: "Amina Yusuf · IV-24083 has been added to today's arrivals.",
         timestamp: "8 min ago",
-        unread: true,
+        isRead: false,
         bookingId: "1",
     },
     {
         id: "notif-2",
-        type: "checkin_request",
+        category: "checkin_request",
         title: "New check-in request",
-        message: "IV-24083 is expected at 09:30 today and is ready for physical receiving.",
+        message:
+            "IV-24083 is expected at 09:30 today and is ready for verification.",
         timestamp: "12 min ago",
-        unread: true,
+        isRead: false,
         bookingId: "1",
     },
     {
         id: "notif-3",
-        type: "checked_in",
+        category: "checked_in",
         title: "Produce checked in",
         message: "24 crates of peppers are now in Chiller B · Row 02.",
         timestamp: "1 hr ago",
-        unread: true,
+        isRead: false,
         bookingId: "2",
     },
     {
         id: "notif-4",
-        type: "checkout",
+        category: "checkout_completed",
         title: "Produce check out completed",
         message: "IV-24076 was checked out and the receipt is available.",
         timestamp: "Yesterday",
-        unread: false,
+        isRead: true,
         bookingId: "4",
     },
     {
         id: "notif-5",
-        type: "early_checkout",
+        category: "early_checkout_submitted",
         title: "Early checkout request submitted",
         message: "A customer request is waiting for operator review.",
         timestamp: "Yesterday",
-        unread: false,
+        isRead: true,
     },
     {
         id: "notif-6",
-        type: "extension_request",
+        category: "extension_requested",
         title: "Storage extension request",
         message: "An extension request was sent to the operator for approval.",
         timestamp: "Yesterday",
-        unread: false,
+        isRead: true,
     },
     {
         id: "notif-7",
-        type: "extension_granted",
+        category: "extension_granted",
         title: "Storage extension granted",
         message: "An extension request was approved by the operator.",
         timestamp: "Yesterday",
-        unread: false,
+        isRead: true,
     },
 ];
-
-export const ATTENDANT_PROFILE_INFO = {
-    staffId: "IV-ATT-014",
-    roleTitle: "Attendant · Facility manager",
-    shift: "Morning · 07:00–15:00",
-    defaultPhone: "0806 441 2089",
-    defaultEmail: "kabiru.adamu@icevault.ng",
-    capabilities: [
-        "Booking verification",
-        "Produce check-in",
-        "Storage monitoring",
-        "Produce checkout",
-        "Early checkout and extension requests",
-    ],
-} as const;
