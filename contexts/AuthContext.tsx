@@ -9,7 +9,7 @@ import {
     useMemo,
     useState,
 } from 'react';
-import { localAuthService } from '@/services/auth/localAuthService';
+// import { localAuthService } from '@/services/auth/localAuthService';
 import { initDatabase } from '@/services/database';
 import {
     AuthSession,
@@ -19,6 +19,10 @@ import {
     User,
 } from '@/types/auth';
 import { useIceVaultStore } from '@/stores/useIceVaultStore';
+import { backendAuthService } from '@/services/auth/backendAuthService';
+import { AppState } from 'react-native';
+
+
 
 interface AuthContextValue {
     user: User | null;
@@ -38,8 +42,9 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-// TODO: When the Backend guys are ready with their API, we will switch this part to use the backendAuthService instead of the localAuthService.
-const authService: IAuthService = localAuthService;
+// const authService: IAuthService = localAuthService;
+const authService: IAuthService = backendAuthService;
+
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [session, setSession] = useState<AuthSession | null>(null);
@@ -121,6 +126,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         [pendingEmail],
     );
 
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (nextState) => {
+            if (nextState === "active" && session?.token) {
+                void useIceVaultStore.getState().syncNow(session.token);
+            }
+        });
+
+        return () => subscription.remove();
+    }, [session?.token]);
+
     const signIn = useCallback(async (payload: SignInPayload) => {
         const activeSession = await authService.signIn(payload);
         setIsJustVerified(false);
@@ -132,6 +147,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const signOut = useCallback(async () => {
         await authService.signOut();
+        useIceVaultStore.getState().setAuthToken(null);
         setIsJustVerified(false);
         setSession(null);
         setPendingEmail(null);

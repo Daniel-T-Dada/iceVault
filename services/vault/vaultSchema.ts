@@ -1,9 +1,9 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 export const initializeVaultSchema = async (
-    db: SQLiteDatabase,
+  db: SQLiteDatabase,
 ): Promise<void> => {
-    await db.execAsync(`
+  await db.execAsync(`
     CREATE TABLE IF NOT EXISTS facilities (
       id TEXT PRIMARY KEY NOT NULL,
       operator_id TEXT,
@@ -43,6 +43,7 @@ export const initializeVaultSchema = async (
 
     CREATE TABLE IF NOT EXISTS bookings (
       id TEXT PRIMARY KEY NOT NULL,
+      server_storage_id TEXT,
       booking_code TEXT UNIQUE NOT NULL,
       farmer_id TEXT NOT NULL,
       farmer_name TEXT NOT NULL,
@@ -150,4 +151,13 @@ export const initializeVaultSchema = async (
     CREATE INDEX IF NOT EXISTS idx_notifications_role ON notifications(target_role, is_read);
     CREATE INDEX IF NOT EXISTS idx_outbox_status ON sync_outbox(status, created_at);
   `);
+
+  // Safe migration for existing SQLite databases created before server_storage_id existed
+  try {
+    await db.execAsync(
+      `ALTER TABLE bookings ADD COLUMN server_storage_id TEXT;`,
+    );
+  } catch {
+    // Column already exists
+  }
 };

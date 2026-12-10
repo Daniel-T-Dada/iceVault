@@ -13,6 +13,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 export interface BookingDbRow {
     id: string;
+    server_storage_id: string | null;
     booking_code: string;
     farmer_id: string;
     farmer_name: string;
@@ -47,6 +48,33 @@ export interface BookingDbRow {
     sync_status: SyncStatus;
 }
 
+export interface ServerBookingDto {
+    _id: string;
+    reference?: string;
+    facility?: string | { _id: string; name?: string; region?: string; address?: string; priceperKgperDay?: number };
+    farmer?: string | { _id: string; name?: string; phone?: string };
+    productType?: string;
+    produce?: string;
+    quantityKg?: number;
+    agreedQuantityKg?: number;
+    startDate?: string;
+    endDate?: string;
+    totalAmount?: number;
+    outstandingFees?: number;
+    lifecycleStatus?: string;
+    bookingStatus?: string;
+    approvalStatus?: string;
+}
+
+export interface ServerStorageDto {
+    _id: string;
+    booking?: string | ServerBookingDto;
+    farmer?: string | { _id: string; name?: string; phone?: string };
+    facility?: string | { _id: string; name?: string; region?: string; address?: string };
+    quantityKg?: number;
+    status?: string;
+}
+
 const MONTH_NAMES = [
     "Jan",
     "Feb",
@@ -61,6 +89,14 @@ const MONTH_NAMES = [
     "Nov",
     "Dec",
 ] as const;
+
+const formatIsoToDisplay = (iso?: string): string => {
+    if (!iso) return "10 Dec 2026";
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return iso;
+    const day = String(parsed.getUTCDate()).padStart(2, "0");
+    return `${day} ${MONTH_NAMES[parsed.getUTCMonth()]} ${parsed.getUTCFullYear()}`;
+};
 
 const shiftDisplayDate = (rawDate: string, daysToAdd: number): string => {
     const parts = rawDate.trim().split(/\s+/);
@@ -79,6 +115,21 @@ const shiftDisplayDate = (rawDate: string, daysToAdd: number): string => {
     const updated = new Date(year, monthIndex, day + daysToAdd);
     const nextDay = String(updated.getDate()).padStart(2, "0");
     return `${nextDay} ${MONTH_NAMES[updated.getMonth()]} ${updated.getFullYear()}`;
+};
+
+const mapServerStatus = (rawStatus?: string): BookingStatus => {
+    switch (rawStatus) {
+        case "checked_in":
+            return "in_storage";
+        case "checkout_requested":
+            return "pending_checkout";
+        case "checked_out":
+            return "checked_out";
+        case "confirmed":
+            return "confirmed";
+        default:
+            return "pending_checkin";
+    }
 };
 
 export const toAttendantBookingRecord = (row: BookingDbRow): BookingRecord => ({
@@ -155,6 +206,223 @@ export const bookingRepository = {
         return db.getAllAsync<BookingDbRow>(
             `SELECT * FROM bookings ORDER BY created_at DESC`,
         );
+    },
+
+    async upsertFromServer(
+        db: SQLiteDatabase,
+        serverBookings: ServerBookingDto[],
+        serverStorage: ServerStorageDto[] = [],
+        fallbackFarmer?: { id: string; name: string; phone: string },
+    ): Promise<void> {
+        const now = new Date().toISOString();
+
+        // Index storage records by booking ID so server_storage_id stays attached
+        const storageByBookingId = new Map<string, ServerStorageDto>();
+        for (const st of serverStorage) {
+            const bId = typeof st.booking === "string" ? st.booking : st.booking?._id;
+            if (bId) {
+                storageByBookingId.set(bId, st);
+            }
+        }
+
+        await db.withTransactionAsync(async () => {
+            for (const item of serverBookings) {
+                if (item.lifecycleStatus === "cancelled" || item.bookingStatus === "cancelled") {
+                    continue;
+                }
+
+                const existing = await db.getFirstAsync<{ sync_status: SyncStatus }>(
+                    `SELECT sync_status FROM bookings WHERE id = ?`,
+                    [item._id],
+                );
+                if (existing?.sync_status === "local_only") {
+                    continue;
+                }
+
+                const linkedStorage = storageByBookingId.get(item._id);
+                const facilityObj =
+                    typeof item.facility === "object" && item.facility !== null
+                        ? item.facility
+                        : null;
+                const facilityId =
+                    typeof item.facility === "string"
+                        ? item.facility
+                        : (facilityObj?._id ?? "unknown-facility");
+
+                const farmerObj =
+                    typeof item.farmer === "object" && item.farmer !== null
+                        ? item.farmer
+                        : null;
+
+                const checkInLabel = formatIsoToDisplay(item.startDate);
+                const checkOutLabel = formatIsoToDisplay(item.endDate);
+                const startMs = item.startDate ? Date.parse(item.startDate) : NaN;
+                const endMs = item.endDate ? Date.parse(item.endDate) : NaN;
+                const daysReserved =
+                    !Number.isNaN(startMs) && !Number.isNaN(endMs)
+                        ? Math.max(1, Math.round((endMs - startMs) / 86400000))
+                        : 5;
+
+                const qty = Number(
+                    linkedStorage?.quantityKg ??
+                    item.agreedQuantityKg ??
+                    item.quantityKg ??
+                    1,
+                );
+                const totalFee = Number(item.totalAmount ?? 0);
+                const dailyRate =
+                    facilityObj?.priceperKgperDay ??
+                    Math.max(1, Math.round(totalFee / Math.max(1, qty * daysReserved)));
+
+                const rawStatus =
+                    linkedStorage?.status ??
+                    item.lifecycleStatus ??
+                    item.bookingStatus ??
+                    item.approvalStatus;
+                const mappedStatus = mapServerStatus(rawStatus);
+
+                await db.runAsync(
+                    `INSERT INTO bookings (
+            id, server_storage_id, booking_code, farmer_id, farmer_name, farmer_phone,
+            facility_id, facility_name, facility_location, produce_type,
+            quantity_unit, reserved_quantity, actual_quantity, storage_units,
+            daily_rate, total_fee, outstanding_fee, check_in_date, check_out_date,
+            expected_date, expected_time, days_reserved, early_checkout_requested,
+            status, created_at, sync_status, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'crates', ?, ?, ?, ?, ?, ?, ?, ?, ?, '09:30', ?, ?, ?, ?, 'synced', ?)
+          ON CONFLICT(id) DO UPDATE SET
+            server_storage_id = COALESCE(excluded.server_storage_id, bookings.server_storage_id),
+            actual_quantity = COALESCE(excluded.actual_quantity, bookings.actual_quantity),
+            total_fee = excluded.total_fee,
+            outstanding_fee = excluded.outstanding_fee,
+            check_in_date = excluded.check_in_date,
+            check_out_date = excluded.check_out_date,
+            days_reserved = excluded.days_reserved,
+            early_checkout_requested = excluded.early_checkout_requested,
+            status = excluded.status,
+            sync_status = 'synced',
+            updated_at = excluded.updated_at`,
+                    [
+                        item._id,
+                        linkedStorage?._id ?? null,
+                        item.reference ?? `IV-${item._id.slice(-6).toUpperCase()}`,
+                        farmerObj?._id ?? fallbackFarmer?.id ?? "farmer",
+                        farmerObj?.name ?? fallbackFarmer?.name ?? "Farmer",
+                        farmerObj?.phone ?? fallbackFarmer?.phone ?? "",
+                        facilityId,
+                        facilityObj?.name ?? "Cold Storage Facility",
+                        [facilityObj?.address, facilityObj?.region]
+                            .filter(Boolean)
+                            .join(", ") || "Lagos, Nigeria",
+                        item.productType ?? item.produce ?? "Tomatoes",
+                        Number(item.quantityKg ?? qty),
+                        linkedStorage ? qty : null,
+                        qty,
+                        dailyRate,
+                        totalFee,
+                        Number(item.outstandingFees ?? 0),
+                        checkInLabel,
+                        checkOutLabel,
+                        checkInLabel.slice(0, 6),
+                        daysReserved,
+                        rawStatus === "checkout_requested" ? 1 : 0,
+                        mappedStatus,
+                        item.startDate ?? now,
+                        now,
+                    ],
+                );
+            }
+
+            // Also upsert any storage records returned on GET /api/storage (attendant view)
+            for (const st of serverStorage) {
+                const embeddedBooking =
+                    typeof st.booking === "object" && st.booking !== null
+                        ? st.booking
+                        : null;
+                const bookingId =
+                    typeof st.booking === "string" ? st.booking : embeddedBooking?._id;
+
+                if (!bookingId) continue;
+
+                const mappedStatus = mapServerStatus(st.status);
+                const existing = await db.getFirstAsync<{ id: string }>(
+                    `SELECT id FROM bookings WHERE id = ?`,
+                    [bookingId],
+                );
+
+                if (existing) {
+                    await db.runAsync(
+                        `UPDATE bookings
+             SET server_storage_id = ?,
+                 actual_quantity = COALESCE(?, actual_quantity),
+                 status = ?,
+                 early_checkout_requested = ?,
+                 sync_status = 'synced',
+                 updated_at = ?
+             WHERE id = ?`,
+                        [
+                            st._id,
+                            st.quantityKg ?? null,
+                            mappedStatus,
+                            st.status === "checkout_requested" ? 1 : 0,
+                            now,
+                            bookingId,
+                        ],
+                    );
+                } else {
+                    const facilityObj =
+                        typeof st.facility === "object" && st.facility !== null
+                            ? st.facility
+                            : null;
+                    const farmerObj =
+                        typeof st.farmer === "object" && st.farmer !== null
+                            ? st.farmer
+                            : null;
+                    const qty = Number(st.quantityKg ?? embeddedBooking?.quantityKg ?? 1);
+                    const checkInLabel = formatIsoToDisplay(embeddedBooking?.startDate);
+                    const checkOutLabel = formatIsoToDisplay(embeddedBooking?.endDate);
+
+                    await db.runAsync(
+                        `INSERT INTO bookings (
+              id, server_storage_id, booking_code, farmer_id, farmer_name, farmer_phone,
+              facility_id, facility_name, facility_location, produce_type,
+              quantity_unit, reserved_quantity, actual_quantity, storage_units,
+              daily_rate, total_fee, check_in_date, check_out_date,
+              expected_date, expected_time, days_reserved, early_checkout_requested,
+              status, created_at, sync_status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'crates', ?, ?, ?, 250, ?, ?, ?, ?, '09:30', 5, ?, ?, ?, 'synced', ?)`,
+                        [
+                            bookingId,
+                            st._id,
+                            embeddedBooking?.reference ??
+                            `IV-${bookingId.slice(-6).toUpperCase()}`,
+                            farmerObj?._id ?? "farmer",
+                            farmerObj?.name ?? "Farmer",
+                            farmerObj?.phone ?? "",
+                            facilityObj?._id ?? "facility",
+                            facilityObj?.name ?? "Cold Storage Facility",
+                            [facilityObj?.address, facilityObj?.region]
+                                .filter(Boolean)
+                                .join(", ") || "Lagos, Nigeria",
+                            embeddedBooking?.productType ??
+                            embeddedBooking?.produce ??
+                            "Fresh Produce",
+                            qty,
+                            qty,
+                            qty,
+                            Number(embeddedBooking?.totalAmount ?? qty * 250),
+                            checkInLabel,
+                            checkOutLabel,
+                            checkInLabel.slice(0, 6),
+                            st.status === "checkout_requested" ? 1 : 0,
+                            mappedStatus,
+                            now,
+                            now,
+                        ],
+                    );
+                }
+            }
+        });
     },
 
     async createBooking(
@@ -261,6 +529,7 @@ export const bookingRepository = {
             0,
             row.available_extension_days - extraDays,
         );
+        const targetStorageId = row.server_storage_id ?? bookingId;
 
         await db.withTransactionAsync(async () => {
             await db.runAsync(
@@ -322,8 +591,14 @@ export const bookingRepository = {
                 [
                     Crypto.randomUUID(),
                     bookingId,
-                    `PATCH /bookings/${bookingId}/extend`,
-                    JSON.stringify({ bookingId, extraDays, additionalFee, newCheckout }),
+                    `PATCH /storage/${targetStorageId}/extend`,
+                    JSON.stringify({
+                        bookingId,
+                        storageId: targetStorageId,
+                        extraDays,
+                        additionalFee,
+                        newCheckout,
+                    }),
                     now,
                 ],
             );
@@ -343,6 +618,7 @@ export const bookingRepository = {
         if (!row) return;
 
         const now = new Date().toISOString();
+        const targetStorageId = row.server_storage_id ?? bookingId;
 
         await db.withTransactionAsync(async () => {
             await db.runAsync(
@@ -389,12 +665,16 @@ export const bookingRepository = {
             await db.runAsync(
                 `INSERT INTO sync_outbox (
           id, entity_type, entity_id, operation, endpoint_hint, payload_json, created_at
-        ) VALUES (?, 'booking', ?, 'REQUEST_EARLY_CHECKOUT', ?, ?, ?)`,
+        ) VALUES (?, 'booking', ?, 'REQUEST_CHECKOUT', ?, ?, ?)`,
                 [
                     Crypto.randomUUID(),
                     bookingId,
-                    `POST /bookings/${bookingId}/early-checkout`,
-                    JSON.stringify({ bookingId, requestedAt: now }),
+                    `POST /storage/${targetStorageId}/checkout`,
+                    JSON.stringify({
+                        bookingId,
+                        storageId: targetStorageId,
+                        requestedAt: now,
+                    }),
                     now,
                 ],
             );
@@ -484,11 +764,10 @@ export const bookingRepository = {
             await db.runAsync(
                 `INSERT INTO sync_outbox (
           id, entity_type, entity_id, operation, endpoint_hint, payload_json, created_at
-        ) VALUES (?, 'booking', ?, 'CHECK_IN', ?, ?, ?)`,
+        ) VALUES (?, 'booking', ?, 'CHECK_IN', 'POST /attendants/check-in', ?, ?)`,
                 [
                     Crypto.randomUUID(),
                     bookingId,
-                    `PATCH /bookings/${bookingId}/check-in`,
                     JSON.stringify({ bookingId, ...payload, checkedInAt: now }),
                     now,
                 ],
@@ -561,11 +840,10 @@ export const bookingRepository = {
             await db.runAsync(
                 `INSERT INTO sync_outbox (
           id, entity_type, entity_id, operation, endpoint_hint, payload_json, created_at
-        ) VALUES (?, 'booking', ?, 'CHECK_OUT', ?, ?, ?)`,
+        ) VALUES (?, 'booking', ?, 'CHECK_OUT', 'POST /attendants/checkout', ?, ?)`,
                 [
                     Crypto.randomUUID(),
                     bookingId,
-                    `PATCH /bookings/${bookingId}/check-out`,
                     JSON.stringify({ bookingId, attendantName, checkedOutAt: now }),
                     now,
                 ],

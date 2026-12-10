@@ -27,6 +27,20 @@ export interface FacilityRecord {
     syncStatus: SyncStatus;
 }
 
+export interface ServerFacilityDto {
+    _id: string;
+    operator?: string;
+    name: string;
+    region?: string;
+    address?: string;
+    capacityKg?: number;
+    occupiedCapacity?: number;
+    priceperKgperDay?: number;
+    acceptedProduce?: string[];
+    photos?: string[];
+    isAvailable?: boolean;
+}
+
 interface FacilityDbRow {
     id: string;
     operator_id: string | null;
@@ -99,6 +113,77 @@ export const facilityRepository = {
             `SELECT * FROM facilities ORDER BY distance_km ASC`,
         );
         return rows.map(mapFacilityRow);
+    },
+
+    async upsertFromServer(
+        db: SQLiteDatabase,
+        serverFacilities: ServerFacilityDto[],
+    ): Promise<void> {
+        if (serverFacilities.length === 0) return;
+        const now = new Date().toISOString();
+
+        await db.withTransactionAsync(async () => {
+            for (const item of serverFacilities) {
+                const existing = await db.getFirstAsync<{ sync_status: SyncStatus }>(
+                    `SELECT sync_status FROM facilities WHERE id = ?`,
+                    [item._id],
+                );
+
+                // Preserve un-synced local modifications until sync_outbox flushes
+                if (existing?.sync_status === "local_only") {
+                    continue;
+                }
+
+                const location = [item.address, item.region]
+                    .filter(Boolean)
+                    .join(", ") || "Lagos, Nigeria";
+                const totalCapacity = Number(item.capacityKg ?? 1000);
+                const occupiedCapacity = Number(item.occupiedCapacity ?? 0);
+                const storageRate = Number(item.priceperKgperDay ?? 250);
+                const acceptedProduceJson = JSON.stringify(
+                    Array.isArray(item.acceptedProduce) && item.acceptedProduce.length > 0
+                        ? item.acceptedProduce
+                        : ["Tomatoes", "Onions", "Pepper"],
+                );
+                const photosJson = JSON.stringify(
+                    Array.isArray(item.photos) ? item.photos : [],
+                );
+
+                await db.runAsync(
+                    `INSERT INTO facilities (
+            id, operator_id, name, location, capacity_unit,
+            total_capacity, occupied_capacity, storage_rate, billing_period,
+            accepted_produce_json, photos_json, verification_status,
+            is_active, sync_status, updated_at
+          ) VALUES (?, ?, ?, ?, 'crates', ?, ?, ?, 'day', ?, ?, 'verified', ?, 'synced', ?)
+          ON CONFLICT(id) DO UPDATE SET
+            operator_id = COALESCE(excluded.operator_id, facilities.operator_id),
+            name = excluded.name,
+            location = excluded.location,
+            total_capacity = excluded.total_capacity,
+            occupied_capacity = excluded.occupied_capacity,
+            storage_rate = excluded.storage_rate,
+            accepted_produce_json = excluded.accepted_produce_json,
+            photos_json = excluded.photos_json,
+            is_active = excluded.is_active,
+            sync_status = 'synced',
+            updated_at = excluded.updated_at`,
+                    [
+                        item._id,
+                        item.operator ?? null,
+                        item.name,
+                        location,
+                        totalCapacity,
+                        occupiedCapacity,
+                        storageRate,
+                        acceptedProduceJson,
+                        photosJson,
+                        item.isAvailable === false ? 0 : 1,
+                        now,
+                    ],
+                );
+            }
+        });
     },
 
     async registerFacility(
@@ -220,7 +305,13 @@ export const facilityRepository = {
                     Crypto.randomUUID(),
                     facilityId,
                     `PATCH /facilities/${facilityId}`,
-                    JSON.stringify({ facilityId, ...patch, updatedAt: now }),
+                    JSON.stringify({
+                        facilityId,
+                        capacityUnit: current.capacity_unit,
+                        billingPeriod: nextBillingPeriod,
+                        ...patch,
+                        updatedAt: now,
+                    }),
                     now,
                 ],
             );
