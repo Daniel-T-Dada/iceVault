@@ -1,18 +1,20 @@
 import * as SQLite from 'expo-sqlite';
+import { initializeVaultSchema } from '@/services/vault/vaultSchema';
+import { seedInitialVaultData } from '@/services/vault/vaultSeed';
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 export const getDatabase = (): Promise<SQLite.SQLiteDatabase> => {
-    if (!dbPromise) {
-        dbPromise = SQLite.openDatabaseAsync('icevault.db');
-    }
-    return dbPromise;
+  if (!dbPromise) {
+    dbPromise = SQLite.openDatabaseAsync('icevault.db');
+  }
+  return dbPromise;
 };
 
 export const initDatabase = async (): Promise<void> => {
-    const db = await getDatabase();
+  const db = await getDatabase();
 
-    await db.execAsync(`
+  await db.execAsync(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
 
@@ -38,4 +40,7 @@ export const initDatabase = async (): Promise<void> => {
       FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     );
   `);
+
+  await initializeVaultSchema(db);
+  await seedInitialVaultData(db);
 };

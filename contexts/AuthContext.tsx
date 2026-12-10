@@ -1,10 +1,24 @@
 
 
 
-import {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+} from 'react';
 import { localAuthService } from '@/services/auth/localAuthService';
 import { initDatabase } from '@/services/database';
-import {AuthSession, IAuthService, SignInPayload, SignUpPayload, User} from '@/types/auth';
+import {
+    AuthSession,
+    IAuthService,
+    SignInPayload,
+    SignUpPayload,
+    User,
+} from '@/types/auth';
+import { useIceVaultStore } from '@/stores/useIceVaultStore';
 
 interface AuthContextValue {
     user: User | null;
@@ -39,10 +53,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const initializeSession = async () => {
             try {
                 await initDatabase();
+                await useIceVaultStore.getState().refresh();
                 const existingSession = await authService.getCurrentSession();
 
                 if (isMounted) {
                     setSession(existingSession);
+                }
+
+                if (existingSession?.token) {
+                    void useIceVaultStore.getState().syncNow(existingSession.token);
                 }
             } catch (error) {
                 console.error('Failed to initialize auth database:', error);
@@ -83,6 +102,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             setIsJustVerified(true);
             setSession(activeSession);
             setPendingEmail(null);
+            void useIceVaultStore.getState().syncNow(activeSession.token);
             return activeSession;
         },
         [pendingEmail],
@@ -106,6 +126,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setIsJustVerified(false);
         setSession(activeSession);
         setPendingEmail(null);
+        void useIceVaultStore.getState().syncNow(activeSession.token);
         return activeSession;
     }, []);
 

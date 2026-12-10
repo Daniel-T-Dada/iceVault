@@ -39,7 +39,7 @@ interface ReserveSpaceDrawerProps {
         room: ColdRoomFacility,
         draft: FarmerBookingDraft,
         method: FarmerPaymentMethod,
-    ) => ConfirmedFarmerBooking;
+    ) => ConfirmedFarmerBooking | Promise<ConfirmedFarmerBooking>;
     onClose: () => void;
 }
 
@@ -89,9 +89,9 @@ const ReserveSpaceDrawer = ({
         setView("review");
     };
 
-    const handleConfirmPayment = (method: FarmerPaymentMethod) => {
+    const handleConfirmPayment = async (method: FarmerPaymentMethod) => {
         if (!currentDraft) return;
-        const createdBooking = onConfirmBooking(room, currentDraft, method);
+        const createdBooking = await onConfirmBooking(room, currentDraft, method);
         setConfirmedBooking(createdBooking);
         setView("confirmed");
     };

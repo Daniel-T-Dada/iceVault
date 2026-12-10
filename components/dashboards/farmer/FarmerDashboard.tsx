@@ -1,10 +1,12 @@
 import Button from "@/components/UI/Button";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useFarmer } from "@/contexts/FarmerContext";
 import { Image, ImageSource } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -37,30 +39,6 @@ interface QuickAction {
   route: "/(root)/(tabs)/bookings" | "/(root)/(tabs)/storage";
 }
 
-const OVERVIEW_STATS: OverviewStat[] = [
-  {
-    id: "crates",
-    label: "Crates protected",
-    value: "54",
-    sublabel: "Across your bookings",
-    icon: CRATE_GREEN_ICON,
-  },
-  {
-    id: "active",
-    label: "Active storage",
-    value: "3",
-    sublabel: "Bookings in progress",
-    icon: CALENDAR_GREEN_ICON,
-  },
-  {
-    id: "fees",
-    label: "Storage fees",
-    value: "₦72,960",
-    sublabel: "Current total",
-    icon: RECEIPT_GREEN_ICON,
-  },
-];
-
 const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "find",
@@ -81,7 +59,7 @@ const QUICK_ACTIONS: QuickAction[] = [
     title: "Payments",
     subtitle: "View receipts and records",
     icon: RECEIPT_GREEN_ICON,
-    route: "/(root)/(tabs)/bookings",
+    route: "/(root)/(tabs)/storage",
   },
 ];
 
@@ -94,7 +72,56 @@ function getInitials(fullName?: string): string {
 
 const FarmerDashboard = () => {
   const { user } = useAuth();
+  const { activeStorageRecords, storageRecords, unreadNotificationsCount } =
+    useFarmer();
   const initials = getInitials(user?.fullName);
+
+  const overviewStats = useMemo<OverviewStat[]>(() => {
+    const totalCrates = activeStorageRecords.reduce(
+      (sum, item) => sum + item.crates,
+      0,
+    );
+    const totalFees = storageRecords.reduce(
+      (sum, item) => sum + item.totalFee,
+      0,
+    );
+
+    return [
+      {
+        id: "crates",
+        label: "Crates protected",
+        value: String(totalCrates),
+        sublabel: "Across your active bookings",
+        icon: CRATE_GREEN_ICON,
+      },
+      {
+        id: "active",
+        label: "Active storage",
+        value: String(activeStorageRecords.length),
+        sublabel: "Bookings in progress",
+        icon: CALENDAR_GREEN_ICON,
+      },
+      {
+        id: "fees",
+        label: "Storage fees",
+        value: `₦${totalFees.toLocaleString()}`,
+        sublabel: "Current total",
+        icon: RECEIPT_GREEN_ICON,
+      },
+    ];
+  }, [activeStorageRecords, storageRecords]);
+
+  const featuredRecord = activeStorageRecords[0] ?? null;
+
+  const progressWidth = useMemo(() => {
+    if (!featuredRecord || !featuredRecord.totalDays) return "62%";
+    const used = featuredRecord.daysUsed ?? 1;
+    const pct = Math.min(
+      100,
+      Math.max(15, Math.round((used / featuredRecord.totalDays) * 100)),
+    );
+    return `${pct}%` as const;
+  }, [featuredRecord]);
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
@@ -125,6 +152,7 @@ const FarmerDashboard = () => {
             accessibilityLabel="Notifications"
             accessibilityRole="button"
             hitSlop={8}
+            onPress={() => router.push("/(root)/notifications")}
             style={({ pressed }) => [
               styles.bellButton,
               pressed && styles.pressed,
@@ -135,13 +163,16 @@ const FarmerDashboard = () => {
               contentFit="contain"
               style={styles.bellIcon}
             />
+            {unreadNotificationsCount > 0 ? (
+              <View style={styles.bellBadgeDot} />
+            ) : null}
           </Pressable>
 
           <Pressable
             accessibilityLabel="Open profile"
             accessibilityRole="button"
             hitSlop={8}
-            onPress={() => router.push("/(root)/profile")}
+            onPress={() => router.push("/(root)/(tabs)/more")}
             style={({ pressed }) => [
               styles.avatarCircle,
               pressed && styles.pressed,
@@ -190,7 +221,7 @@ const FarmerDashboard = () => {
         </View>
 
         <View style={styles.statsContainer}>
-          {OVERVIEW_STATS.map((stat) => (
+          {overviewStats.map((stat) => (
             <View key={stat.id} style={styles.statCard}>
               <View style={styles.statIconBadge}>
                 <Image
@@ -223,68 +254,95 @@ const FarmerDashboard = () => {
             </Pressable>
           </View>
 
-          <View style={styles.storageInnerCard}>
-            <View style={styles.storageTopRow}>
-              <View style={styles.storageIconBox}>
-                <Image
-                  source={CRATE_WHITE_ICON}
-                  contentFit="contain"
-                  style={styles.storageIcon}
+          {featuredRecord ? (
+            <View style={styles.storageInnerCard}>
+              <View style={styles.storageTopRow}>
+                <View style={styles.storageIconBox}>
+                  <Image
+                    source={CRATE_WHITE_ICON}
+                    contentFit="contain"
+                    style={styles.storageIcon}
+                  />
+                </View>
+
+                <View style={styles.storageTitleCol}>
+                  <Text style={styles.storageItemTitle}>
+                    {featuredRecord.crates} crates of{" "}
+                    {featuredRecord.produceType}
+                  </Text>
+                  <Text style={styles.storageFacility}>
+                    {featuredRecord.facilityName}
+                  </Text>
+                </View>
+
+                <View style={styles.statusBadge}>
+                  <Text style={styles.statusText}>{featuredRecord.status}</Text>
+                </View>
+              </View>
+
+              <View style={styles.metaGrid}>
+                <View style={styles.metaRow}>
+                  <View style={styles.metaCell}>
+                    <Text style={styles.metaLabel}>Booking code</Text>
+                    <Text style={styles.metaValue}>
+                      {featuredRecord.bookingCode}
+                    </Text>
+                  </View>
+                  <View style={[styles.metaCell, styles.metaCellDivider]}>
+                    <Text style={styles.metaLabel}>Storage ends</Text>
+                    <Text style={styles.metaValue}>
+                      {featuredRecord.checkOutDateLabel ??
+                        featuredRecord.storagePeriod}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.metaCell}>
+                  <Text style={styles.metaLabel}>Current fee</Text>
+                  <Text style={styles.metaValue}>
+                    ₦{featuredRecord.totalFee.toLocaleString()}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.progressTrack}>
+                <View
+                  style={[styles.progressFill, { width: progressWidth }]}
                 />
               </View>
 
-              <View style={styles.storageTitleCol}>
-                <Text style={styles.storageItemTitle}>
-                  20 crates of Tomatoes
+              <View style={styles.conditionRow}>
+                <Image
+                  source={SNOWFLAKE_TEAL_ICON}
+                  contentFit="contain"
+                  style={styles.conditionIcon}
+                />
+                <Text style={styles.conditionText}>
+                  {featuredRecord.conditionLabel || "Produce condition is good"}
                 </Text>
-                <Text style={styles.storageFacility}>FreshKeep Mile 12</Text>
               </View>
 
-              <View style={styles.statusBadge}>
-                <Text style={styles.statusText}>confirmed</Text>
-              </View>
-            </View>
-
-            <View style={styles.metaGrid}>
-              <View style={styles.metaRow}>
-                <View style={styles.metaCell}>
-                  <Text style={styles.metaLabel}>Booking code</Text>
-                  <Text style={styles.metaValue}>CR-2914-M12</Text>
-                </View>
-                <View style={[styles.metaCell, styles.metaCellDivider]}>
-                  <Text style={styles.metaLabel}>Storage ends</Text>
-                  <Text style={styles.metaValue}>2025-05-25</Text>
-                </View>
-              </View>
-
-              <View style={styles.metaCell}>
-                <Text style={styles.metaLabel}>Current fee</Text>
-                <Text style={styles.metaValue}>₦38,400</Text>
-              </View>
-            </View>
-
-            <View style={styles.progressTrack}>
-              <View style={styles.progressFill} />
-            </View>
-
-            <View style={styles.conditionRow}>
-              <Image
-                source={SNOWFLAKE_TEAL_ICON}
-                contentFit="contain"
-                style={styles.conditionIcon}
+              <Button
+                title="Manage Storage"
+                onPress={() => router.push("/(root)/(tabs)/storage")}
+                style={styles.manageButton}
+                textStyle={styles.manageButtonText}
               />
-              <Text style={styles.conditionText}>
-                Produce condition is good
-              </Text>
             </View>
-
-            <Button
-              title="Manage Storage"
-              onPress={() => router.push("/(root)/(tabs)/storage")}
-              style={styles.manageButton}
-              textStyle={styles.manageButtonText}
-            />
-          </View>
+          ) : (
+            <View style={styles.storageInnerCard}>
+              <Text style={styles.storageItemTitle}>No active storage yet</Text>
+              <Text style={styles.storageFacility}>
+                Reserve a nearby cold room to start protecting your harvest.
+              </Text>
+              <Button
+                title="Find a coldroom"
+                onPress={() => router.push("/(root)/(tabs)/bookings")}
+                style={styles.manageButton}
+                textStyle={styles.manageButtonText}
+              />
+            </View>
+          )}
         </View>
 
         <View style={styles.sectionCard}>
@@ -399,6 +457,15 @@ const styles = StyleSheet.create({
   bellIcon: {
     width: 22,
     height: 22,
+  },
+  bellBadgeDot: {
+    position: "absolute",
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.primary,
   },
   avatarCircle: {
     width: 36,

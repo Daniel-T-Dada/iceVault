@@ -3,13 +3,13 @@
 
 import AttendantHeader from "@/components/dashboards/attendant/home/AttendantHeader";
 import {
-    ATTENDANT_BOOKINGS,
     ATTENDANT_HUB_NAME,
     BOOKING_DATE_OPTIONS,
     BOOKING_STATUS_OPTIONS,
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ComponentRef, useMemo, useRef, useState } from "react";
@@ -19,7 +19,6 @@ import type { BookingRecord, BookingStatus } from "./bookings/types";
 import OperationsFilterCard from "./operations/OperationsFilterCard";
 import OperationsHeaderSection from "./operations/OperationsHeaderSection";
 import OperationsSectionGroup from "./operations/OperationsSectionGroup";
-
 
 interface OperationSectionMeta {
     key: string;
@@ -57,6 +56,8 @@ const OPERATION_SECTIONS: OperationSectionMeta[] = [
 
 const AttendantOperations = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
+
     const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedDate, setSelectedDate] = useState("all");
@@ -64,13 +65,23 @@ const AttendantOperations = () => {
 
     const uniqueBookings = useMemo(() => {
         const seenCodes = new Set<string>();
-        return ATTENDANT_BOOKINGS.filter((item) => {
-            if (item.id === "bk-pending-checkout-1") return false;
+        return bookings.filter((item) => {
             if (seenCodes.has(item.bookingCode)) return false;
             seenCodes.add(item.bookingCode);
             return true;
         });
-    }, []);
+    }, [bookings]);
+
+    const dateOptions = useMemo(() => {
+        const knownValues = new Set(BOOKING_DATE_OPTIONS.map((opt) => opt.value));
+        const extraOptions = uniqueBookings
+            .map((b) => b.expectedDate)
+            .filter((date): date is string => Boolean(date) && !knownValues.has(date))
+            .filter((date, index, self) => self.indexOf(date) === index)
+            .map((date) => ({ label: date, value: date }));
+
+        return [...BOOKING_DATE_OPTIONS, ...extraOptions];
+    }, [uniqueBookings]);
 
     const filteredBookings = useMemo(() => {
         const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -142,7 +153,7 @@ const AttendantOperations = () => {
                     searchQuery={searchQuery}
                     selectedDate={selectedDate}
                     selectedStatus={selectedStatus}
-                    dateOptions={BOOKING_DATE_OPTIONS}
+                    dateOptions={dateOptions}
                     statusOptions={BOOKING_STATUS_OPTIONS}
                     onChangeSearch={setSearchQuery}
                     onSelectDate={setSelectedDate}
@@ -150,7 +161,7 @@ const AttendantOperations = () => {
                     onReset={handleResetFilters}
                 />
 
-                <Text style={styles.lastUpdatedText}>Last updated 10:05</Text>
+                <Text style={styles.lastUpdatedText}>Last updated just now</Text>
 
                 {sections.map((section) => (
                     <OperationsSectionGroup

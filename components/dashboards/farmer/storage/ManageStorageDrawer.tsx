@@ -31,8 +31,13 @@ interface ManageStorageDrawerProps {
         record: FarmerStorageRecord,
         extraDays: number,
         additionalFee: number,
-    ) => { previousCheckout: string; newCheckout: string } | null;
-    onRequestEarlyCheckout: (record: FarmerStorageRecord) => void;
+    ) =>
+        | { previousCheckout: string; newCheckout: string }
+        | null
+        | Promise<{ previousCheckout: string; newCheckout: string } | null>;
+    onRequestEarlyCheckout: (
+        record: FarmerStorageRecord,
+    ) => void | Promise<void>;
     onBackToDashboard: () => void;
 }
 
@@ -107,11 +112,15 @@ const ManageStorageDrawer = ({
         { label: "Available extension", value: `Up to ${extensionDays} days` },
     ];
 
-    const handleConfirmExtension = (
+    const handleConfirmExtension = async (
         extraDays: number,
         additionalFee: number,
     ) => {
-        const dateRange = onConfirmExtension(record, extraDays, additionalFee);
+        const dateRange = await onConfirmExtension(
+            record,
+            extraDays,
+            additionalFee,
+        );
         setExtensionReceipt({
             bookingCode: record.bookingCode,
             facilityName: record.facilityName,
@@ -124,8 +133,8 @@ const ManageStorageDrawer = ({
         setView("extended");
     };
 
-    const handleConfirmEarlyCheckout = () => {
-        onRequestEarlyCheckout(record);
+    const handleConfirmEarlyCheckout = async () => {
+        await onRequestEarlyCheckout(record);
         setView("checkout_requested");
     };
 

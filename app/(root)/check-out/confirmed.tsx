@@ -10,6 +10,7 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
@@ -31,16 +32,19 @@ const formatReceiptTimestamp = (): string => {
 
 const CheckoutReceiptScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
     const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
     const [pdfSavedFeedback, setPdfSavedFeedback] = useState<string | null>(null);
 
     const booking = useMemo(() => {
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
         return (
-            ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS.find((item) => item.status === "pending_checkout") ??
-            ATTENDANT_BOOKINGS[0]
+            source.find((item) => item.id === bookingId) ??
+            source.find((item) => item.status === "checked_out") ??
+            source.find((item) => item.status === "pending_checkout") ??
+            source[0]
         );
-    }, [bookingId]);
+    }, [bookingId, bookings]);
 
     const attendantName = user?.fullName || "Kabiru Adamu";
     const checkedOutTimestamp = useMemo(() => formatReceiptTimestamp(), []);

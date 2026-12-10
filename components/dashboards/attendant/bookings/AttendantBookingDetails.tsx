@@ -8,6 +8,7 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
@@ -34,14 +35,18 @@ const AttendantBookingDetails = ({
     statusOverride,
 }: AttendantBookingDetailsProps) => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
+    const requestFarmerEarlyCheckout = useIceVaultStore(
+        (state) => state.requestFarmerEarlyCheckout,
+    );
 
     const booking = useMemo(() => {
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
         const found =
-            ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS[0];
+            source.find((item) => item.id === bookingId) ?? source[0];
 
         return statusOverride ? { ...found, status: statusOverride } : found;
-    }, [bookingId, statusOverride]);
+    }, [bookingId, bookings, statusOverride]);
 
     const isPendingCheckout = booking.status === "pending_checkout";
     const isCheckedOutOrCompleted =
@@ -78,8 +83,8 @@ const AttendantBookingDetails = ({
         } as unknown as Href);
     };
 
-    const handleRequestEarlyCheckout = () => {
-        console.log("Request early check out for:", booking.bookingCode);
+    const handleRequestEarlyCheckout = async () => {
+        await requestFarmerEarlyCheckout(booking.id);
     };
 
     const handleManageStorageExtension = () => {

@@ -12,6 +12,7 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
@@ -20,6 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const ProduceCheckInConfirmedScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
     const params = useLocalSearchParams<{
         bookingId?: string;
         produceType?: string;
@@ -28,16 +30,14 @@ const ProduceCheckInConfirmedScreen = () => {
     }>();
 
     const booking = useMemo(() => {
-        return (
-            ATTENDANT_BOOKINGS.find((item) => item.id === params.bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [params.bookingId]);
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
+        return source.find((item) => item.id === params.bookingId) ?? source[0];
+    }, [bookings, params.bookingId]);
 
     const produceType = params.produceType || booking.produce;
     const actualReceived = params.actualReceived
         ? Number(params.actualReceived)
-        : Math.max(booking.crates - 4, 1);
+        : booking.crates;
     const unit = params.unit || "Crates";
 
     const handleBackToDashboard = () => {

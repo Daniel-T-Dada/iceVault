@@ -47,7 +47,7 @@ const FarmerStorage = () => {
         }
     };
 
-    const handleConfirmExtension = (
+    const handleConfirmExtension = async (
         record: FarmerStorageRecord,
         extraDays: number,
         additionalFee: number,
@@ -55,8 +55,8 @@ const FarmerStorage = () => {
         return extendStorageRecord(record.id, extraDays, additionalFee);
     };
 
-    const handleRequestEarlyCheckout = (record: FarmerStorageRecord) => {
-        requestEarlyCheckout(record.id);
+    const handleRequestEarlyCheckout = async (record: FarmerStorageRecord) => {
+        await requestEarlyCheckout(record.id);
     };
 
     const handleBackToDashboard = () => {

@@ -15,6 +15,7 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
@@ -50,6 +51,11 @@ const formatReviewTimestamp = (raw?: string): string => {
 
 const ProduceCheckInReviewScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
+    const confirmAttendantCheckIn = useIceVaultStore(
+        (state) => state.confirmAttendantCheckIn,
+    );
+
     const params = useLocalSearchParams<{
         bookingId?: string;
         produceType?: string;
@@ -64,11 +70,9 @@ const ProduceCheckInReviewScreen = () => {
     }>();
 
     const booking = useMemo(() => {
-        return (
-            ATTENDANT_BOOKINGS.find((item) => item.id === params.bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [params.bookingId]);
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
+        return source.find((item) => item.id === params.bookingId) ?? source[0];
+    }, [bookings, params.bookingId]);
 
     const produceType = params.produceType || booking.produce;
     const actualReceived = params.actualReceived
@@ -109,7 +113,27 @@ const ProduceCheckInReviewScreen = () => {
         handleBack();
     };
 
-    const handleConfirmCheckIn = () => {
+    const handleConfirmCheckIn = async () => {
+        const attendantName =
+            params.attendantName?.trim() ||
+            user?.fullName ||
+            "Chinedu Okafor";
+
+        const combinedNotes = [params.receivingNotes?.trim(), conditionNotes]
+            .filter(Boolean)
+            .join(" · ");
+
+        await confirmAttendantCheckIn(booking.id, {
+            actualCrates: actualReceived,
+            produceCondition: conditionLabel,
+            chillerSlot:
+                booking.chillerSlot && booking.chillerSlot !== "Unassigned"
+                    ? booking.chillerSlot
+                    : "Chiller A · Row 01",
+            notes: combinedNotes || undefined,
+            attendantName,
+        });
+
         router.push({
             pathname: "/(root)/check-in/confirmed",
             params: {
@@ -118,8 +142,7 @@ const ProduceCheckInReviewScreen = () => {
                 actualReceived: String(actualReceived),
                 unit,
                 checkInDateTime: params.checkInDateTime ?? "",
-                attendantName:
-                    params.attendantName ?? user?.fullName ?? "Chinedu Okafor",
+                attendantName,
                 condition: params.condition ?? "good",
                 conditionNotes,
                 photoCount: params.photoCount ?? "1",

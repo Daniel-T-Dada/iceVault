@@ -14,6 +14,7 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
@@ -22,14 +23,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const BookingVerifyScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
     const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
 
     const booking = useMemo(() => {
-        return (
-            ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [bookingId]);
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
+        return source.find((item) => item.id === bookingId) ?? source[0];
+    }, [bookingId, bookings]);
 
     const handleProceedToCheckIn = () => {
         router.push({
@@ -37,7 +37,6 @@ const BookingVerifyScreen = () => {
             params: { bookingId: booking.id },
         });
     };
-
 
     const handleBackToLookup = () => {
         if (router.canGoBack()) {

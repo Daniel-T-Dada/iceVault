@@ -9,16 +9,23 @@ import LookupStepper from "@/components/dashboards/attendant/lookup/LookupSteppe
 import { ATTENDANT_BOOKINGS, ATTENDANT_HUB_NAME } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-
 
 const BookingLookupScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
     const [query, setQuery] = useState("");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -37,10 +44,11 @@ const BookingLookupScreen = () => {
             return;
         }
 
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
         const normalizedQuery = trimmed.toLowerCase();
         const digitsOnlyQuery = trimmed.replace(/\s+/g, "");
 
-        const matchedBooking = ATTENDANT_BOOKINGS.find((booking) => {
+        const matchedBooking = source.find((booking) => {
             const normalizedPhone = booking.phoneNumber.replace(/\s+/g, "");
             return (
                 booking.bookingCode.toLowerCase() === normalizedQuery ||
@@ -58,7 +66,6 @@ const BookingLookupScreen = () => {
             return;
         }
 
-        // Routes to Step 2 (Verify) once created:
         router.push({
             pathname: "/(root)/booking-lookup/verify" as never,
             params: { bookingId: matchedBooking.id },

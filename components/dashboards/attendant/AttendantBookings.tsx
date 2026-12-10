@@ -2,9 +2,14 @@
 
 
 
-import { ATTENDANT_BOOKINGS, ATTENDANT_HUB_NAME, BOOKING_DATE_OPTIONS, BOOKING_STATUS_OPTIONS} from "@/constants/attendant";
+import {
+    ATTENDANT_HUB_NAME,
+    BOOKING_DATE_OPTIONS,
+    BOOKING_STATUS_OPTIONS,
+} from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo, useState } from "react";
@@ -18,6 +23,8 @@ import AttendantHeader from "./home/AttendantHeader";
 
 const AttendantBookings = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
+
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedDate, setSelectedDate] = useState("all");
     const [selectedStatus, setSelectedStatus] = useState("all");
@@ -25,10 +32,21 @@ const AttendantBookings = () => {
         null,
     );
 
+    const dateOptions = useMemo(() => {
+        const knownValues = new Set(BOOKING_DATE_OPTIONS.map((opt) => opt.value));
+        const extraOptions = bookings
+            .map((b) => b.expectedDate)
+            .filter((date): date is string => Boolean(date) && !knownValues.has(date))
+            .filter((date, index, self) => self.indexOf(date) === index)
+            .map((date) => ({ label: date, value: date }));
+
+        return [...BOOKING_DATE_OPTIONS, ...extraOptions];
+    }, [bookings]);
+
     const filteredBookings = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
 
-        return ATTENDANT_BOOKINGS.filter((item) => {
+        return bookings.filter((item) => {
             const matchesDate =
                 selectedDate === "all" || item.expectedDate === selectedDate;
             const matchesStatus =
@@ -42,10 +60,10 @@ const AttendantBookings = () => {
 
             return matchesDate && matchesStatus && matchesQuery;
         });
-    }, [searchQuery, selectedDate, selectedStatus]);
+    }, [bookings, searchQuery, selectedDate, selectedStatus]);
 
     const selectedDateLabel =
-        BOOKING_DATE_OPTIONS.find((opt) => opt.value === selectedDate)?.label ??
+        dateOptions.find((opt) => opt.value === selectedDate)?.label ??
         "All dates";
 
     const selectedStatusLabel =
@@ -58,6 +76,7 @@ const AttendantBookings = () => {
             params: { id: booking.id },
         });
     };
+
     return (
         <SafeAreaView edges={["top"]} style={styles.safeArea}>
             <StatusBar style="dark" />
@@ -83,8 +102,8 @@ const AttendantBookings = () => {
                         onPressDateFilter={() => setActiveModal("date")}
                         onPressStatusFilter={() => setActiveModal("status")}
                         filteredCount={filteredBookings.length}
-                        totalCount={ATTENDANT_BOOKINGS.length}
-                        lastUpdated="10:05"
+                        totalCount={bookings.length}
+                        lastUpdated="Just now"
                     />
                 }
                 ListEmptyComponent={
@@ -103,7 +122,7 @@ const AttendantBookings = () => {
             <FilterPickerModal
                 visible={activeModal === "date"}
                 title="Filter by Date"
-                options={BOOKING_DATE_OPTIONS}
+                options={dateOptions}
                 selectedValue={selectedDate}
                 onSelect={setSelectedDate}
                 onClose={() => setActiveModal(null)}

@@ -27,6 +27,7 @@ const FarmerColdRoomDetails = ({
 }: FarmerColdRoomDetailsProps) => {
     const { user } = useAuth();
     const {
+        coldRooms,
         appliedFilters,
         dateRangeLabel,
         selectedColdRoom,
@@ -43,10 +44,11 @@ const FarmerColdRoomDetails = ({
             return selectedColdRoom;
         }
         return (
-            FARMER_COLD_ROOMS.find((item) => item.id === coldRoomId) ??
+            coldRooms.find((item) => item.id === coldRoomId) ??
+            coldRooms[0] ??
             FARMER_COLD_ROOMS[0]
         );
-    }, [coldRoomId, selectedColdRoom]);
+    }, [coldRoomId, coldRooms, selectedColdRoom]);
 
     const formattedArrowDateRange = dateRangeLabel.replace(" to ", " → ");
 

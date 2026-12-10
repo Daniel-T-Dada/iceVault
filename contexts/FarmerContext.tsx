@@ -1,5 +1,3 @@
-
-
 import type {
     ColdRoomFacility,
     ColdRoomSortKey,
@@ -9,151 +7,82 @@ import type {
     FarmerPaymentMethod,
     FarmerSearchFilters,
 } from "@/components/dashboards/farmer/bookings/types";
+import type { FarmerStorageRecord } from "@/components/dashboards/farmer/storage/types";
 import {
     DEFAULT_FARMER_FILTERS,
     FARMER_COLD_ROOMS,
-    INITIAL_FARMER_STORAGE_RECORDS
 } from "@/constants/farmer";
+import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import {
     createContext,
     useCallback,
     useContext,
     useMemo,
     useState,
-    type ReactNode,
 } from "react";
 
-import type { FarmerStorageRecord } from "@/components/dashboards/farmer/storage/types";
-
-const toIsoDisplayDate = (mmDdYyyy: string): string => {
-    const parts = mmDdYyyy.trim().split("/");
-    if (parts.length !== 3) return mmDdYyyy.trim();
-    const [month, day, year] = parts;
-    if (year.length !== 4) return mmDdYyyy.trim();
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-};
-
-
-const MONTH_NAMES = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-] as const;
-
-const shiftDisplayDate = (rawDate: string, daysToAdd: number): string => {
-    const trimmed = rawDate.trim();
-
-    // Handles "25 May 2025"
-    const textParts = trimmed.split(/\s+/);
-    if (textParts.length === 3) {
-        const day = Number(textParts[0]);
-        const monthIndex = MONTH_NAMES.findIndex(
-            (m) => m.toLowerCase() === textParts[1].slice(0, 3).toLowerCase(),
-        );
-        const year = Number(textParts[2]);
-
-        if (
-            Number.isInteger(day) &&
-            monthIndex >= 0 &&
-            Number.isInteger(year)
-        ) {
-            const updated = new Date(year, monthIndex, day + daysToAdd);
-            const nextDay = String(updated.getDate()).padStart(2, "0");
-            const nextMonth = MONTH_NAMES[updated.getMonth()];
-            return `${nextDay} ${nextMonth} ${updated.getFullYear()}`;
-        }
-    }
-
-    // Handles "MM/DD/YYYY"
-    const slashParts = trimmed.split("/");
-    if (slashParts.length === 3) {
-        const month = Number(slashParts[0]);
-        const day = Number(slashParts[1]);
-        const year = Number(slashParts[2]);
-
-        if (
-            Number.isInteger(month) &&
-            Number.isInteger(day) &&
-            Number.isInteger(year)
-        ) {
-            const updated = new Date(year, month - 1, day + daysToAdd);
-            const nextMonth = String(updated.getMonth() + 1).padStart(2, "0");
-            const nextDay = String(updated.getDate()).padStart(2, "0");
-            return `${nextMonth}/${nextDay}/${updated.getFullYear()}`;
-        }
-    }
-
-    return trimmed;
-};
-
 interface FarmerContextValue {
+    isReady: boolean;
+    coldRooms: ColdRoomFacility[];
+    filteredRooms: ColdRoomFacility[];
+    selectedColdRoom: ColdRoomFacility | null;
     draftFilters: FarmerSearchFilters;
     appliedFilters: FarmerSearchFilters;
     dateRangeLabel: string;
     sortBy: ColdRoomSortKey;
     viewMode: ColdRoomViewMode;
-    filteredRooms: ColdRoomFacility[];
-    selectedColdRoom: ColdRoomFacility | null;
     bookingDraft: FarmerBookingDraft | null;
+    storageRecords: FarmerStorageRecord[];
+    activeStorageRecords: FarmerStorageRecord[];
+    upcomingStorageRecords: FarmerStorageRecord[];
+    completedStorageRecords: FarmerStorageRecord[];
     confirmedBookings: ConfirmedFarmerBooking[];
-    latestConfirmedBooking: ConfirmedFarmerBooking | null;
-    storageRecords: FarmerStorageRecord[]
-    requestEarlyCheckout: (recordId: string) => void;
-    extendStorageRecord: (
-        recordId: string,
-        extraDays: number,
-        additionalFee: number,
-    ) => { previousCheckout: string; newCheckout: string } | null;
-    confirmBooking: (
-        room: ColdRoomFacility,
-        draft: FarmerBookingDraft,
-        paymentMethod: FarmerPaymentMethod,
-    ) => ConfirmedFarmerBooking;
-    setBookingDraft: (draft: FarmerBookingDraft | null) => void;
+    unreadNotificationsCount: number;
     updateDraftFilter: <K extends keyof FarmerSearchFilters>(
         key: K,
         value: FarmerSearchFilters[K],
     ) => void;
     applyFilters: () => void;
+    resetFilters: () => void;
     setSortBy: (sort: ColdRoomSortKey) => void;
     setViewMode: (mode: ColdRoomViewMode) => void;
     selectColdRoom: (room: ColdRoomFacility | null) => void;
-    resetFilters: () => void;
+    setBookingDraft: (draft: FarmerBookingDraft | null) => void;
+    confirmBooking: (
+        room: ColdRoomFacility,
+        draft: FarmerBookingDraft,
+        method: FarmerPaymentMethod,
+    ) => Promise<ConfirmedFarmerBooking>;
+    extendStorageRecord: (
+        bookingId: string,
+        extraDays: number,
+        additionalFee?: number,
+    ) => Promise<{ previousCheckout: string; newCheckout: string } | null>;
+    requestEarlyCheckout: (bookingId: string) => Promise<void>;
+    refresh: () => Promise<void>;
 }
 
 const FarmerContext = createContext<FarmerContextValue | undefined>(undefined);
 
-const buildFacilitySuffix = (facilityName: string): string => {
-    const words = facilityName.trim().split(/\s+/);
-    const lastWord = words[words.length - 1] ?? "IV";
-    if (/^\d+$/.test(lastWord) && words.length > 1) {
-        return `${words[words.length - 2][0]?.toUpperCase() ?? "M"}${lastWord}`;
-    }
-    return lastWord.slice(0, 3).toUpperCase();
-};
+export const FarmerProvider = ({ children }: { children: React.ReactNode }) => {
+    const { user } = useAuth();
 
-const generateBookingCode = (facilityName: string, sequence: number): string => {
-    const numericPart = String(1105 + sequence).padStart(4, "0");
-    const suffix = buildFacilitySuffix(facilityName);
-    return `CR-${numericPart}-${suffix}`;
-};
+    const isReady = useIceVaultStore((state) => state.isReady);
+    const facilities = useIceVaultStore((state) => state.facilities);
+    const storageRecords = useIceVaultStore((state) => state.farmerRecords);
+    const notifications = useIceVaultStore((state) => state.notifications);
+    const createFarmerBooking = useIceVaultStore(
+        (state) => state.createFarmerBooking,
+    );
+    const extendFarmerStorage = useIceVaultStore(
+        (state) => state.extendFarmerStorage,
+    );
+    const requestFarmerEarlyCheckout = useIceVaultStore(
+        (state) => state.requestFarmerEarlyCheckout,
+    );
+    const refresh = useIceVaultStore((state) => state.refresh);
 
-export const FarmerProvider = ({ children }: { children: ReactNode }) => {
-    const [confirmedBookings, setConfirmedBookings] = useState<
-        ConfirmedFarmerBooking[]>([]);
-    const [storageOverrides, setStorageOverrides] = useState<
-        Record<string, Partial<FarmerStorageRecord>>>({});
-    const [bookingDraft, setBookingDraft] =
-        useState<FarmerBookingDraft | null>(null);
     const [draftFilters, setDraftFilters] = useState<FarmerSearchFilters>(
         DEFAULT_FARMER_FILTERS,
     );
@@ -162,8 +91,179 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
     );
     const [sortBy, setSortBy] = useState<ColdRoomSortKey>("recommended");
     const [viewMode, setViewMode] = useState<ColdRoomViewMode>("list");
-    const [selectedColdRoom, setSelectedColdRoom] =
-        useState<ColdRoomFacility | null>(null);
+    const [selectedColdRoomId, setSelectedColdRoomId] = useState<string | null>(
+        null,
+    );
+    const [bookingDraft, setBookingDraft] = useState<FarmerBookingDraft | null>(
+        null,
+    );
+
+    // Merge live SQLite facility capacity & pricing with UI card/map metadata
+    const coldRooms = useMemo<ColdRoomFacility[]>(() => {
+        const activeCrateFacilities = facilities.filter(
+            (f) => f.isActive && f.capacityUnit === "crates",
+        );
+
+        if (activeCrateFacilities.length === 0) {
+            return FARMER_COLD_ROOMS;
+        }
+
+        return activeCrateFacilities.map((facility, index) => {
+            const template =
+                FARMER_COLD_ROOMS.find(
+                    (item) =>
+                        item.id === facility.id ||
+                        item.name.toLowerCase() === facility.name.toLowerCase(),
+                ) ?? FARMER_COLD_ROOMS[index % FARMER_COLD_ROOMS.length];
+
+            const totalCrates = Math.max(1, facility.totalCapacity);
+            const occupancyPercent = Math.min(
+                100,
+                Math.round((facility.occupiedCapacity / totalCrates) * 100),
+            );
+
+            return {
+                ...template,
+                id: facility.id,
+                name: facility.name,
+                location: facility.location,
+                distanceKm: facility.distanceKm,
+                rating: facility.rating,
+                reviewCount: facility.reviewCount,
+                verified: facility.verificationStatus === "verified",
+                temperatureRange: facility.temperatureRange,
+                produceTypes:
+                    facility.acceptedProduce.length > 0
+                        ? facility.acceptedProduce
+                        : template.produceTypes,
+                totalCrates,
+                availableCrates: facility.availableCapacity,
+                occupancyPercent,
+                pricePerCratePerDay: facility.storageRate,
+            };
+        });
+    }, [facilities]);
+
+    const filteredRooms = useMemo<ColdRoomFacility[]>(() => {
+        const locationQuery = appliedFilters.location.trim().toLowerCase();
+        const produceQuery = appliedFilters.produceType.toLowerCase();
+        const minCrates = Number(appliedFilters.crates) || 0;
+        const maxPrice = appliedFilters.maxPricePerDay;
+
+        const matches = coldRooms.filter((room) => {
+            if (appliedFilters.verifiedOnly && !room.verified) {
+                return false;
+            }
+
+            if (
+                locationQuery &&
+                !room.location.toLowerCase().includes(locationQuery) &&
+                !room.city.toLowerCase().includes(locationQuery) &&
+                !room.name.toLowerCase().includes(locationQuery)
+            ) {
+                return false;
+            }
+
+            if (
+                produceQuery &&
+                produceQuery !== "all" &&
+                !room.produceTypes.some((item) =>
+                    item.toLowerCase().includes(produceQuery),
+                )
+            ) {
+                return false;
+            }
+
+            if (room.availableCrates < minCrates) {
+                return false;
+            }
+
+            if (maxPrice !== null && room.pricePerCratePerDay > maxPrice) {
+                return false;
+            }
+
+            return true;
+        });
+
+        return [...matches].sort((a, b) => {
+            if (sortBy === "price_low") {
+                return a.pricePerCratePerDay - b.pricePerCratePerDay;
+            }
+            if (sortBy === "rating") {
+                return b.rating - a.rating;
+            }
+            if (sortBy === "distance") {
+                return a.distanceKm - b.distanceKm;
+            }
+            return b.rating - a.rating || a.distanceKm - b.distanceKm;
+        });
+    }, [appliedFilters, coldRooms, sortBy]);
+
+    const selectedColdRoom = useMemo(
+        () =>
+            coldRooms.find((room) => room.id === selectedColdRoomId) ??
+            coldRooms[0] ??
+            null,
+        [coldRooms, selectedColdRoomId],
+    );
+
+    const dateRangeLabel = useMemo(() => {
+        const start = appliedFilters.checkInDate || "03/10/2026";
+        const end = appliedFilters.checkOutDate || "03/15/2026";
+        return `${start} to ${end}`;
+    }, [appliedFilters.checkInDate, appliedFilters.checkOutDate]);
+
+    const activeStorageRecords = useMemo(
+        () => storageRecords.filter((r) => r.category === "active"),
+        [storageRecords],
+    );
+
+    const upcomingStorageRecords = useMemo(
+        () => storageRecords.filter((r) => r.category === "upcoming"),
+        [storageRecords],
+    );
+
+    const completedStorageRecords = useMemo(
+        () => storageRecords.filter((r) => r.category === "completed"),
+        [storageRecords],
+    );
+
+    const confirmedBookings = useMemo<ConfirmedFarmerBooking[]>(
+        () =>
+            storageRecords.map((record) => {
+                const room = coldRooms.find((r) => r.id === record.coldRoomId);
+                return {
+                    id: record.id,
+                    bookingCode: record.bookingCode,
+                    coldRoomId: record.coldRoomId,
+                    facilityName: record.facilityName,
+                    facilityLocation: room?.location ?? "Lagos, Nigeria",
+                    produceType: record.produceType,
+                    crates: record.crates,
+                    checkInDate: record.checkInDateLabel ?? "",
+                    checkOutDate: record.checkOutDateLabel ?? "",
+                    durationDays: record.totalDays ?? 1,
+                    totalAmount: record.totalFee,
+                    paymentMethod: "bank_transfer",
+                    status:
+                        record.status === "completed"
+                            ? "Completed"
+                            : record.status === "checked-in"
+                                ? "Active"
+                                : "Confirmed",
+                    createdAt: record.checkInDateLabel ?? new Date().toISOString(),
+                };
+            }),
+        [coldRooms, storageRecords],
+    );
+
+    const unreadNotificationsCount = useMemo(
+        () =>
+            notifications.filter(
+                (item) => item.targetRole === "farmer" && !item.isRead,
+            ).length,
+        [notifications],
+    );
 
     const updateDraftFilter = useCallback(
         <K extends keyof FarmerSearchFilters>(
@@ -175,7 +275,6 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
         [],
     );
 
-
     const applyFilters = useCallback(() => {
         setAppliedFilters(draftFilters);
     }, [draftFilters]);
@@ -183,219 +282,148 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
     const resetFilters = useCallback(() => {
         setDraftFilters(DEFAULT_FARMER_FILTERS);
         setAppliedFilters(DEFAULT_FARMER_FILTERS);
-        setSortBy("recommended");
     }, []);
 
-    const dateRangeLabel = useMemo(() => {
-        const start = toIsoDisplayDate(appliedFilters.checkInDate);
-        const end = toIsoDisplayDate(appliedFilters.checkOutDate);
-        if (start && end) return `${start} to ${end}`;
-        return start || end || "Flexible dates";
-    }, [appliedFilters.checkInDate, appliedFilters.checkOutDate]);
-
-    const filteredRooms = useMemo(() => {
-        const locationQuery = appliedFilters.location.trim().toLowerCase();
-
-        const matches = FARMER_COLD_ROOMS.filter((room) => {
-            const matchesLocation =
-                !locationQuery ||
-                room.location.toLowerCase().includes(locationQuery) ||
-                room.city.toLowerCase().includes(locationQuery) ||
-                room.name.toLowerCase().includes(locationQuery);
-
-            const matchesProduce =
-                appliedFilters.produceType === "all" ||
-                room.produceTypes.some(
-                    (item) =>
-                        item.toLowerCase() === appliedFilters.produceType.toLowerCase(),
-                );
-
-            const matchesCrates =
-                appliedFilters.crates <= 0 ||
-                room.availableCrates >= appliedFilters.crates;
-
-            const matchesMaxPrice =
-                appliedFilters.maxPricePerDay === null ||
-                appliedFilters.maxPricePerDay <= 0 ||
-                room.pricePerCratePerDay <= appliedFilters.maxPricePerDay;
-
-            const matchesVerified =
-                !appliedFilters.verifiedOnly || room.verified;
-
-            return (
-                matchesLocation &&
-                matchesProduce &&
-                matchesCrates &&
-                matchesMaxPrice &&
-                matchesVerified
-            );
-        });
-
-        const sorted = [...matches];
-        switch (sortBy) {
-            case "price_low":
-                sorted.sort((a, b) => a.pricePerCratePerDay - b.pricePerCratePerDay);
-                break;
-            case "distance":
-                sorted.sort((a, b) => a.distanceKm - b.distanceKm);
-                break;
-            case "rating":
-                sorted.sort((a, b) => b.rating - a.rating);
-                break;
-            case "recommended":
-            default:
-                break;
-        }
-
-        return sorted;
-    }, [appliedFilters, sortBy]);
+    const selectColdRoom = useCallback((room: ColdRoomFacility | null) => {
+        setSelectedColdRoomId(room?.id ?? null);
+    }, []);
 
     const confirmBooking = useCallback(
-        (
+        async (
             room: ColdRoomFacility,
             draft: FarmerBookingDraft,
-            paymentMethod: FarmerPaymentMethod,
-        ): ConfirmedFarmerBooking => {
-            const bookingCode = generateBookingCode(
-                room.name,
-                confirmedBookings.length,
-            );
+            method: FarmerPaymentMethod,
+        ): Promise<ConfirmedFarmerBooking> => {
+            const days = Math.max(1, draft.durationDays || 1);
+            const totalAmount =
+                draft.estimatedTotal > 0
+                    ? draft.estimatedTotal
+                    : draft.crates * room.pricePerCratePerDay * days;
 
-            const newBooking: ConfirmedFarmerBooking = {
-                id: `fb-${Date.now()}`,
+            const bookingCode = await createFarmerBooking({
+                farmerId: user?.id ?? "farmer-amina",
+                farmerName: user?.fullName || "Amina Okafor",
+                farmerPhone: user?.phoneNumber || "0803 214 8871",
+                facilityId: room.id,
+                facilityName: room.name,
+                facilityLocation: room.location,
+                produceType: draft.produceType.trim(),
+                crates: draft.crates,
+                dailyRate: room.pricePerCratePerDay,
+                totalFee: totalAmount,
+                checkInDate: draft.checkInDate,
+                checkOutDate: draft.checkOutDate,
+                daysReserved: days,
+            });
+
+            setBookingDraft(null);
+
+            return {
+                id: bookingCode,
                 bookingCode,
                 coldRoomId: room.id,
                 facilityName: room.name,
                 facilityLocation: room.location,
-                produceType: draft.produceType,
+                produceType: draft.produceType.trim(),
                 crates: draft.crates,
                 checkInDate: draft.checkInDate,
                 checkOutDate: draft.checkOutDate,
-                durationDays: draft.durationDays,
-                totalAmount: draft.estimatedTotal,
-                paymentMethod,
+                durationDays: days,
+                totalAmount,
+                paymentMethod: method,
                 status: "Confirmed",
                 createdAt: new Date().toISOString(),
             };
-
-            setConfirmedBookings((prev) => [newBooking, ...prev]);
-            setBookingDraft(null);
-            return newBooking;
         },
-        [confirmedBookings.length],
+        [createFarmerBooking, user],
     );
-
-    const latestConfirmedBooking = confirmedBookings[0] ?? null;
-
-    const storageRecords = useMemo<FarmerStorageRecord[]>(() => {
-        const newRecords: FarmerStorageRecord[] = confirmedBookings.map(
-            (booking) => ({
-                id: booking.id,
-                bookingCode: booking.bookingCode,
-                coldRoomId: booking.coldRoomId,
-                produceType: booking.produceType,
-                crates: booking.crates,
-                facilityName: booking.facilityName,
-                status: "confirmed",
-                category: "active",
-                storagePeriod: `${booking.checkInDate} - ${booking.checkOutDate}`,
-                totalFee: booking.totalAmount,
-                checkInDateLabel: booking.checkInDate,
-                checkOutDateLabel: booking.checkOutDate,
-                availableExtensionDays: 5,
-            }),
-        );
-
-        const existingCodes = new Set(newRecords.map((item) => item.bookingCode));
-        const seeded = INITIAL_FARMER_STORAGE_RECORDS.filter(
-            (item) => !existingCodes.has(item.bookingCode),
-        );
-
-        return [...newRecords, ...seeded].map((record) =>
-            storageOverrides[record.id]
-                ? { ...record, ...storageOverrides[record.id] }
-                : record,
-        );
-    }, [confirmedBookings, storageOverrides]);
 
     const extendStorageRecord = useCallback(
-        (
-            recordId: string,
+        async (
+            bookingId: string,
             extraDays: number,
-            additionalFee: number,
-        ): { previousCheckout: string; newCheckout: string } | null => {
-            const target = storageRecords.find((item) => item.id === recordId);
-            if (!target) return null;
+            additionalFee?: number,
+        ) => {
+            const record = storageRecords.find((item) => item.id === bookingId);
+            if (!record) return null;
 
-            const periodParts = target.storagePeriod.split(" - ");
-            const currentStart =
-                target.checkInDateLabel ?? periodParts[0]?.trim() ?? "";
-            const currentEnd =
-                target.checkOutDateLabel ?? periodParts[1]?.trim() ?? "";
-            const nextEnd = shiftDisplayDate(currentEnd, extraDays);
-            const currentExtension = target.availableExtensionDays ?? 5;
+            const rate =
+                record.dailyRate ??
+                coldRooms.find((r) => r.id === record.coldRoomId)?.pricePerCratePerDay ??
+                0;
+            const fee =
+                typeof additionalFee === "number"
+                    ? additionalFee
+                    : record.crates * rate * extraDays;
 
-            setStorageOverrides((prev) => ({
-                ...prev,
-                [recordId]: {
-                    ...prev[recordId],
-                    checkOutDateLabel: nextEnd,
-                    storagePeriod: currentStart
-                        ? `${currentStart} - ${nextEnd}`
-                        : target.storagePeriod,
-                    totalFee: target.totalFee + additionalFee,
-                    totalDays:
-                        target.totalDays !== undefined
-                            ? target.totalDays + extraDays
-                            : undefined,
-                    availableExtensionDays: Math.max(0, currentExtension - extraDays),
-                },
-            }));
-
-            return {
-                previousCheckout: currentEnd,
-                newCheckout: nextEnd,
-            };
+            return extendFarmerStorage(bookingId, extraDays, fee);
         },
-        [storageRecords],
+        [coldRooms, extendFarmerStorage, storageRecords],
     );
 
-    const requestEarlyCheckout = useCallback((recordId: string) => {
-        setStorageOverrides((prev) => ({
-            ...prev,
-            [recordId]: {
-                ...prev[recordId],
-                earlyCheckoutRequested: true,
-            },
-        }));
-    }, []);
-    
+    const requestEarlyCheckout = useCallback(
+        async (bookingId: string) => {
+            await requestFarmerEarlyCheckout(bookingId);
+        },
+        [requestFarmerEarlyCheckout],
+    );
 
     const value = useMemo<FarmerContextValue>(
         () => ({
+            isReady,
+            coldRooms,
+            filteredRooms,
+            selectedColdRoom,
             draftFilters,
             appliedFilters,
             dateRangeLabel,
             sortBy,
             viewMode,
-            filteredRooms,
-            selectedColdRoom,
             bookingDraft,
-            confirmedBookings,
-            latestConfirmedBooking,
             storageRecords,
-            requestEarlyCheckout,
-            extendStorageRecord,
-            confirmBooking,
-            setBookingDraft,
+            activeStorageRecords,
+            upcomingStorageRecords,
+            completedStorageRecords,
+            confirmedBookings,
+            unreadNotificationsCount,
             updateDraftFilter,
             applyFilters,
+            resetFilters,
             setSortBy,
             setViewMode,
-            selectColdRoom: setSelectedColdRoom,
-            resetFilters,
+            selectColdRoom,
+            setBookingDraft,
+            confirmBooking,
+            extendStorageRecord,
+            requestEarlyCheckout,
+            refresh,
         }),
-        [draftFilters, appliedFilters, dateRangeLabel, sortBy, viewMode, filteredRooms, selectedColdRoom, bookingDraft, confirmedBookings, latestConfirmedBooking, storageRecords, requestEarlyCheckout, extendStorageRecord, confirmBooking, updateDraftFilter, applyFilters, resetFilters],
+        [
+            isReady,
+            coldRooms,
+            filteredRooms,
+            selectedColdRoom,
+            draftFilters,
+            appliedFilters,
+            dateRangeLabel,
+            sortBy,
+            viewMode,
+            bookingDraft,
+            storageRecords,
+            activeStorageRecords,
+            upcomingStorageRecords,
+            completedStorageRecords,
+            confirmedBookings,
+            unreadNotificationsCount,
+            updateDraftFilter,
+            applyFilters,
+            resetFilters,
+            selectColdRoom,
+            confirmBooking,
+            extendStorageRecord,
+            requestEarlyCheckout,
+            refresh,
+        ],
     );
 
     return (
@@ -405,8 +433,10 @@ export const FarmerProvider = ({ children }: { children: ReactNode }) => {
 
 export const useFarmer = (): FarmerContextValue => {
     const context = useContext(FarmerContext);
+
     if (!context) {
         throw new Error("useFarmer must be used within a FarmerProvider.");
     }
+
     return context;
 };

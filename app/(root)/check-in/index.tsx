@@ -19,10 +19,11 @@ import {
 } from "@/constants/attendant";
 import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIceVaultStore } from "@/stores/useIceVaultStore";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     KeyboardAvoidingView,
     Platform,
@@ -50,14 +51,13 @@ const formatCurrentDateTime = (): string => {
 
 const ProduceCheckInDetailsScreen = () => {
     const { user } = useAuth();
+    const bookings = useIceVaultStore((state) => state.attendantBookings);
     const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
 
     const booking = useMemo(() => {
-        return (
-            ATTENDANT_BOOKINGS.find((item) => item.id === bookingId) ??
-            ATTENDANT_BOOKINGS[0]
-        );
-    }, [bookingId]);
+        const source = bookings.length > 0 ? bookings : ATTENDANT_BOOKINGS;
+        return source.find((item) => item.id === bookingId) ?? source[0];
+    }, [bookingId, bookings]);
 
     const [form, setForm] = useState<CheckInDetailsFormState>({
         customerName: booking.farmerName,
@@ -69,6 +69,17 @@ const ProduceCheckInDetailsScreen = () => {
         checkInDateTime: formatCurrentDateTime(),
         additionalNotes: "",
     });
+
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setForm((prev) => ({
+            ...prev,
+            customerName: booking.farmerName,
+            produceType: booking.produce,
+            reservedQuantity: booking.crates,
+            actualReceived: Math.max(booking.crates - 4, 1),
+        }));
+    }, [booking.id, booking.farmerName, booking.produce, booking.crates]);
 
     const [activePicker, setActivePicker] = useState<"produce" | "unit" | null>(
         null,
